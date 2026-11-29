@@ -146,6 +146,7 @@
     <Compile Include="Songs\CBoxDef.cs" />
     <Compile Include="Songs\CCourse.cs" />
     <Compile Include="Songs\CDTX.cs" />
+    <Compile Include="Songs\CTaikojiroTime.cs" />
     <Compile Include="Songs\CDTXCompanionFileFinder.cs" />
     <Compile Include="Songs\CDTXStyleExtractor.cs" />
     <Compile Include="Songs\CScoreIni.cs" />
@@ -204,6 +205,7 @@
     <Compile Include="Stages\07.Game\CAct演奏演奏情報.cs" />
     <Compile Include="Stages\07.Game\CInvisibleChip.cs" />
     <Compile Include="Stages\07.Game\CLagLogger.cs" />
+    <Compile Include="Stages\07.Game\CHBScroll.cs" />
     <Compile Include="Stages\07.Game\CStage演奏画面共通.cs" />
     <Compile Include="Stages\07.Game\C演奏判定ライン座標共通.cs" />
     <Compile Include="Stages\07.Game\Taiko\CAct演奏Drumsスコアランク.cs" />

@@ -208,6 +208,15 @@ namespace TJAPlayer3
             public ECourse bpm_change_course = ECourse.eNormal;
             public int n内部番号;
             public int n表記上の番号;
+            /// <summary>
+            /// HBSCROLLのBPM区間として使うかどうか。
+            /// 太鼓さん次郎と同じく、譜面分岐中は最初に書かれた分岐(通常は#N)のBPMCHANGEのみ使う。
+            /// </summary>
+            public bool bHBScroll対象 = true;
+            /// <summary>
+            /// HBSCROLL用のBPMCHANGEの時刻(ms)。HBSCROLL譜面では太鼓さん次郎方式の時刻。
+            /// </summary>
+            public double bpm_hb_time;
 
             public override string ToString()
             {
@@ -282,6 +291,14 @@ namespace TJAPlayer3
             public double delay_bmscroll_time;
             public double delay_bpm;
             public ECourse delay_course = ECourse.eNormal;
+            /// <summary>
+            /// HBSCROLL用: DELAYの開始時刻(ms、OFFSET適用前の譜面上の時刻)
+            /// </summary>
+            public double delay_start_time;
+            /// <summary>
+            /// HBSCROLLの停止対象として使うかどうか(CBPM.bHBScroll対象と同じ規則)
+            /// </summary>
+            public bool bHBScroll対象 = true;
 
             public override string ToString()
             {
@@ -383,6 +400,19 @@ namespace TJAPlayer3
             public double db発声位置;  // 発声時刻を格納していた変数のうちの１つをfloat型からdouble型に変更。(kairera0467)
             public double fBMSCROLLTime;
             public double fBMSCROLLTime_end;
+            /// <summary>
+            /// HBSCROLL用の時刻(ms)。OFFSET適用前の譜面上の時刻(CBPM.bpm_hb_timeと同じ基準)
+            /// </summary>
+            public double dbHBScrollTime;
+            /// <summary>
+            /// HBSCROLL用の連打終端の時刻(ms)
+            /// </summary>
+            public double dbHBScrollTime_end;
+            /// <summary>
+            /// HBSCROLL用: このチップが属するBPM区間のインデックスのキャッシュ(-1で未計算)
+            /// </summary>
+            public int nHBScroll区間 = -1;
+            public int nHBScroll区間_end = -1;
             public int n発声時刻ms;
             public double n分岐時刻ms;
 
@@ -1169,6 +1199,23 @@ namespace TJAPlayer3
         }
         public bool b分岐を一回でも開始した = false; //2020.04.22 akasoko26 分岐譜面のみ値を代入するように。
 
+        /// <summary>
+        /// HBSCROLL: 現在の分岐で最初に書かれたコース(#N/#E/#M)
+        /// </summary>
+        private ECourse? eHBScroll最初の分岐コース = null;
+
+        /// <summary>
+        /// HBSCROLL: 現在位置のBPMCHANGE/DELAYをHBSCROLLの計算に使うかどうか。
+        /// 太鼓さん次郎と同じく、共通部分と、分岐中は最初に書かれた分岐のみを使う。
+        /// </summary>
+        private bool tHBScroll対象か()
+        {
+            bool b分岐中 = this.b分岐を一回でも開始した && !this.IsEndedBranching;
+            if (!b分岐中)
+                return true;
+            return this.eHBScroll最初の分岐コース == null || this.eHBScroll最初の分岐コース == this.n現在のコース;
+        }
+
         public int nPlayerSide; //2017.08.14 kairera0467 引数で指定する
         public bool bSession譜面を読み込む;
         public string ARTIST;
@@ -1232,6 +1279,228 @@ namespace TJAPlayer3
         private int[] n連打チップ_temp = new int[3];
         public int nOFFSET = 0;
         private bool bOFFSETの値がマイナスである = false;
+
+        /// <summary>
+        /// 演奏用チップ(音符等)の発声時刻msに加算されているOFFSET。
+        /// HBSCROLLで演奏時刻を譜面上の時刻(CChip.dbHBScrollTime)へ戻すために使う。
+        /// </summary>
+        public int nHBScroll時刻オフセット => this.bOFFSETの値がマイナスである ? this.nOFFSET : 0;
+
+        /// <summary>
+        /// HBSCROLLの座標計算データ(CHBScroll.Get参照)
+        /// </summary>
+        internal CHBScroll HBScrollキャッシュ;
+
+        /// <summary>
+        /// 譜面に#HBSCROLL/#BMSCROLLがあるかどうか。
+        /// HBSCROLL譜面では太鼓さん次郎と同じ方法で求めた時刻(CTaikojiroTime)を判定・表示に使う。
+        /// </summary>
+        public bool bHBScroll譜面 = false;
+
+        /// <summary>
+        /// HBSCROLL譜面用の太鼓さん次郎方式の時刻(#STARTで作成)
+        /// </summary>
+        private CTaikojiroTime tj時刻;
+        private CTaikojiroTime tj時刻_分岐開始時;
+
+        /// <summary>
+        /// 現在の#MEASUREの分子・分母(太鼓さん次郎方式の時刻計算用、float化しない値)
+        /// </summary>
+        private double dbNow_Measure_s = 4.0;
+        private double dbNow_Measure_m = 4.0;
+        private double dbNow_Measure_s_分岐開始時 = 4.0;
+        private double dbNow_Measure_m_分岐開始時 = 4.0;
+
+        /// <summary>
+        /// チップに設定する現在の時刻(ms)。HBSCROLL譜面では太鼓さん次郎方式の時刻、それ以外はdbNowTime。
+        /// </summary>
+        private double dbNowChipTime => this.tj時刻 != null ? this.tj時刻.Now絶対 : this.dbNowTime;
+
+        /// <summary>
+        /// HBSCROLL譜面なら太鼓さん次郎方式の時刻計算を(再)開始する
+        /// </summary>
+        private void tTaikojiro時刻を開始する()
+        {
+            if (!this.bHBScroll譜面)
+                return;
+            this.tj時刻 = new CTaikojiroTime(this.dbNowTime);
+            this.tj時刻.BeginMeasure(this.t小節の文字数を取得(this.n現在の小節数));
+        }
+
+        /// <summary>
+        /// HBSCROLL譜面: 連打・風船の判定開始時刻を、譜面上でそれより前に書かれた音符の時刻以降にする。
+        /// </summary>
+        /// <remarks>
+        /// 太鼓さん次郎(Tatelier)は音符を譜面に書かれた順に判定するため、マイナスの#DELAY等で
+        /// 時刻が巻き戻った位置に書かれた連打は、前に書かれた音符をすべて処理し終わるまで判定されない。
+        /// 前に書かれた音符が連打の終わりより後にある場合、その連打は叩けない(見た目だけのダミー)。
+        /// HBSCROLL譜面の表示はdbHBScrollTimeを使うため、ここでn発声時刻msを変えても見た目は変わらない。
+        /// 譜面読み込み直後(listChipが記述順のうち)に呼ぶこと。
+        /// </remarks>
+        private void tHBScroll連打の判定開始を調整する()
+        {
+            // コースごとの「これまでに書かれた音符の最も遅い時刻」
+            var running = new double[] { double.MinValue, double.MinValue, double.MinValue };
+            bool b分岐あり = false;
+
+            foreach (var chip in this.listChip)
+            {
+                int ch = chip.nチャンネル番号;
+                bool b音符 = (ch >= 0x11 && ch <= 0x14) || ch == 0x1A || ch == 0x1B;
+                bool b連打 = ch >= 0x15 && ch <= 0x17;
+                if (!b音符 && !b連打)
+                    continue;
+
+                int c = Math.Max(0, Math.Min(2, (int)chip.nコース));
+                if (chip.nコース != ECourse.eNormal)
+                    b分岐あり = true;
+
+                if (b連打 && chip.nノーツ終了時刻ms > 0)
+                {
+                    double start = chip.n発声時刻ms;
+                    double judgeStart = Math.Max(start, running[c]);
+                    if (judgeStart >= chip.nノーツ終了時刻ms)
+                    {
+                        // 叩けるようになる前に終わってしまうダミー
+                        chip.n発声時刻ms = chip.nノーツ終了時刻ms + 1;
+                    }
+                    else if (judgeStart > start)
+                    {
+                        chip.n発声時刻ms = (int)judgeStart;
+                    }
+                }
+
+                // この音符より後に書かれた音符は、この音符(連打は終わり)の時刻まで判定されない
+                double end = b連打 && chip.nノーツ終了時刻ms > 0 ? Math.Max(chip.n発声時刻ms, chip.nノーツ終了時刻ms) : chip.n発声時刻ms;
+                if (!b分岐あり)
+                {
+                    // 分岐前の共通部分は全コースに影響する
+                    for (int i = 0; i < 3; i++)
+                        running[i] = Math.Max(running[i], end);
+                }
+                else
+                {
+                    running[c] = Math.Max(running[c], end);
+                }
+            }
+        }
+
+        /// <summary>
+        /// HBSCROLL譜面: 曲が終わった後の時刻にある音符(飾りの音符)を判定・音符数から外し、
+        /// 演奏の終わり(0xFFチップ)を曲の終わりまでにする。音声の読み込み後、演奏画面の活性化前に呼ぶ。
+        /// </summary>
+        /// <remarks>
+        /// HBSCROLL譜面は、マイナスのBPMや拍子で時刻が行ったり来たりし、曲が終わった後の時刻に
+        /// 飾りの音符を置いていることがある(例: MARENOLのシェイク演出)。太鼓さん次郎ではこれらは
+        /// 画面に映るだけで判定まで届かないため、音符数(魂ゲージ・スコアの計算)に含めない。
+        /// (TjaLoader の DropOutOfRangeNotes と同じ考え方)
+        /// また、終了チップは#ENDの1秒後に置かれるため、飾りの音符があると曲が終わっても
+        /// リザルト画面に進まない。
+        /// 見た目は dbHBScrollTime で描くので、チップ自体は残す。
+        /// </remarks>
+        /// <returns>外した音符の数</returns>
+        public int tHBScroll曲の範囲外の音符を外す()
+        {
+            return this.tHBScroll曲の範囲外の音符を外す(this.tHBScroll曲の終わりの時刻());
+        }
+
+        /// <summary>
+        /// 曲の終わりの時刻(ms) = BGMチップの時刻 + 音声の長さ。分からなければ-1。
+        /// </summary>
+        public int tHBScroll曲の終わりの時刻()
+        {
+            if (this.listChip == null || this.listWAV == null)
+                return -1;
+            CChip bgm = this.listChip.Find(c => c.nチャンネル番号 == 0x01);
+            if (bgm == null || !this.listWAV.TryGetValue(bgm.n整数値_内部番号, out CWAV wav))
+                return -1;
+            CSound sound = Array.Find(wav.rSound, s => s != null);
+            if (sound == null || sound.n総演奏時間ms <= 0)
+                return -1;
+            double speed = this.db再生速度 > 0 ? this.db再生速度 : 1.0;
+            return bgm.n発声時刻ms + (int)(sound.n総演奏時間ms / speed);
+        }
+
+        /// <param name="n曲の終わり">曲の終わりの時刻(ms)。2P側の譜面は音声を持たないので1P側の値を渡す</param>
+        public int tHBScroll曲の範囲外の音符を外す(int n曲の終わり)
+        {
+            if (!this.bHBScroll譜面 || this.listChip == null || n曲の終わり <= 0)
+                return 0;
+
+            int nRemoved = 0;
+            int n最後の音符 = 0;
+            foreach (var chip in this.listChip)
+            {
+                int ch = chip.nチャンネル番号;
+                bool b音符 = (ch >= 0x11 && ch <= 0x14) || ch == 0x1A || ch == 0x1B;
+                bool b連打 = ch >= 0x15 && ch <= 0x17;
+                if (!b音符 && !b連打)
+                    continue;
+
+                if (chip.n発声時刻ms <= n曲の終わり)
+                {
+                    int end = b連打 ? Math.Max(chip.n発声時刻ms, Math.Min(chip.nノーツ終了時刻ms, n曲の終わり)) : chip.n発声時刻ms;
+                    n最後の音符 = Math.Max(n最後の音符, end);
+                    continue;
+                }
+
+                // 飾りの音符: 音符数から外す (譜面読み込み時の数え方に合わせる)
+                if (ch >= 0x11 && ch <= 0x14)
+                {
+                    nRemoved++;
+                    this.nノーツ数[3]--;
+                    int c = Math.Max(0, Math.Min(2, (int)chip.nコース));
+                    this.nノーツ数_Branch[c]--;
+                    if (!chip.IsEndedBranching && !this.bチップがある.Branch)
+                    {
+                        for (int l = 0; l < 3; l++)
+                            this.nノーツ数_Branch[l]--;
+                    }
+                    if (ch == 0x11 || ch == 0x13)
+                        this.n可視チップ数.Taiko_Red--;
+                    else
+                        this.n可視チップ数.Taiko_Blue--;
+                }
+            }
+
+            // 演奏の終わり: 曲の終わりか、最後の音符の1秒後の遅い方 (元の位置より後ろにはしない)
+            int index = this.listChip.FindIndex(c => c.nチャンネル番号 == 0xFF);
+            if (index >= 0)
+            {
+                var endChip = this.listChip[index];
+                int nNewEnd = Math.Max(n曲の終わり, n最後の音符 + 1000);
+                if (nNewEnd < endChip.n発声時刻ms)
+                {
+                    this.listChip.RemoveAt(index);
+                    endChip.n発声時刻ms = nNewEnd;
+                    endChip.db発声時刻ms = nNewEnd;
+                    int insert = this.listChip.FindIndex(c => c.n発声時刻ms > nNewEnd);
+                    if (insert < 0)
+                        this.listChip.Add(endChip);
+                    else
+                        this.listChip.Insert(insert, endChip);
+                }
+            }
+
+            Trace.TraceInformation("HBSCROLL: 曲の終わり({0}ms)より後の飾りの音符 {1} 個を音符数から外しました。音符数: {2}", n曲の終わり, nRemoved, this.nノーツ数[3]);
+            return nRemoved;
+        }
+
+        /// <summary>
+        /// 現在のコースの、指定した小節の音符文字数を返す(見つからない場合は16)
+        /// </summary>
+        private int t小節の文字数を取得(int n小節番号)
+        {
+            int n文字数 = 16;
+            for (int i = 0; i < this.listLine.Count; i++)
+            {
+                if (this.listLine[i].n小節番号 == n小節番号 && this.listLine[i].nコース == this.n現在のコース)
+                {
+                    n文字数 = this.listLine[i].n文字数;
+                }
+            }
+            return n文字数;
+        }
         private int nMOVIEOFFSET = 0;
         private bool bMOVIEOFFSETの値がマイナスである = false;
         private double dbNowBPM = 120.0;
@@ -2815,7 +3084,8 @@ namespace TJAPlayer3
                 }
                 else if (nMode == 1)
                 {
-                    if (!string.IsNullOrEmpty(input[n]) && (input[n].Substring(0, 1) == "#" || this.CharConvertNote(input[n].Substring(0, 1)) != -1))
+                    // ","で始まる行(前の行から続く小節の終わり。t空の小節に0を補う参照)も残す
+                    if (!string.IsNullOrEmpty(input[n]) && (input[n].Substring(0, 1) == "#" || input[n][0] == ',' || this.CharConvertNote(input[n].Substring(0, 1)) != -1))
                     {
                         if (input[n].StartsWith("BALLOON") || input[n].StartsWith("BPM"))
                         {
@@ -2829,7 +3099,7 @@ namespace TJAPlayer3
                 }
                 else if (nMode == 2)
                 {
-                    if (!string.IsNullOrEmpty(input[n]) && this.CharConvertNote(input[n].Substring(0, 1)) != -1)
+                    if (!string.IsNullOrEmpty(input[n]) && (input[n][0] == ',' || this.CharConvertNote(input[n].Substring(0, 1)) != -1))
                     {
                         if (input[n].StartsWith("BALLOON") || input[n].StartsWith("BPM"))
                         {
@@ -3019,7 +3289,46 @@ namespace TJAPlayer3
             return strCourseTJA;
         }
 
-        private static readonly Regex regexForPrefixingCommaStartingLinesWithZero = new Regex(@"^,", RegexOptions.Multiline | RegexOptions.Compiled);
+        /// <summary>
+        /// 行頭が","の行のうち、その小節に音符文字が1つも無いもの(空の小節)だけ"0,"に置き換える。
+        /// 例: 「1」「#DELAY 0.079」「0」「,」と複数行に分かれた小節の最後の","は小節の終わりなので、
+        /// "0"を補うと文字数が変わってしまう。
+        /// </summary>
+        private string t空の小節に0を補う(string strInput)
+        {
+            var lines = strInput.Split('\n');
+            bool b音符あり = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                string trimmed = line.TrimStart(' ', '\t');
+                int comment = trimmed.IndexOf("//");
+                string body = comment >= 0 ? trimmed.Substring(0, comment) : trimmed;
+                if (body.Length == 0 || body.StartsWith("#") || body.Contains(":"))
+                    continue;
+
+                if (body[0] == ',' && !b音符あり)
+                {
+                    lines[i] = "0" + trimmed;
+                    body = "0" + body;
+                }
+
+                foreach (char c in body)
+                {
+                    if (c == ',')
+                        b音符あり = false;
+                    else if (char.IsLetterOrDigit(c))
+                        b音符あり = true;
+                }
+            }
+            return string.Join("\n", lines);
+        }
+        /// <summary>
+        /// 音符の行(音符文字・カンマ・空白のみ、末尾にコメント可)
+        /// </summary>
+        private static readonly Regex regexForNoteLineWhitespace = new Regex(
+            @"^(?<n>[ \t]*[0-9A-Za-z,][0-9A-Za-z, \t]*)(?<c>//[^\r\n]*)?(?<r>\r?)$",
+            RegexOptions.Multiline | RegexOptions.Compiled);
         private static readonly Regex regexForStrippingHeadingLines = new Regex(
              @"^(?!(TITLE|LEVEL|BPM|WAVE|OFFSET|BALLOON|EXAM1|EXAM2|EXAM3|EXAM4|RENREN22|RENREN23|RENREN32|RENREN33|RENREN42|RENREN43|BALLOONNOR|BALLOONEXP|BALLOONMAS|SONGVOL|SEVOL|SCOREINIT|SCOREDIFF|COURSE|STYLE|GAME|LIFE|DEMOSTART|SIDE|SUBTITLE|SCOREMODE|GENRE|MOVIEOFFSET|BGIMAGE|BGMOVIE|HIDDENBRANCH|GAUGEINCR|LYRICFILE|#HBSCROLL|#BMSCROLL)).+\n",
             RegexOptions.Multiline | RegexOptions.Compiled);
@@ -3047,9 +3356,6 @@ namespace TJAPlayer3
                 //    Trace.TraceError( ex.StackTrace );
                 //}
 
-                //2017.01.31 DD カンマのみの行を0,に置き換え
-                strInput = regexForPrefixingCommaStartingLinesWithZero.Replace(strInput, "0,");
-
                 //2017.02.03 DD ヘッダ内にある命令以外の文字列を削除
                 var startIndex = strInput.IndexOf("#START");
                 if (startIndex < 0)
@@ -3058,6 +3364,15 @@ namespace TJAPlayer3
                 }
                 string strInputHeader = strInput.Remove(startIndex);
                 strInput = strInput.Remove(0, startIndex);
+
+                //音符の行の中の空白を削除する(例: "1111 2022 1120 1120,")。
+                //空白を文字として数えると1文字の長さが変わり、音符の時刻がずれるため。
+                strInput = regexForNoteLineWhitespace.Replace(strInput,
+                    m => m.Groups["n"].Value.Replace(" ", "").Replace("\t", "") + m.Groups["c"].Value + m.Groups["r"].Value);
+                //2017.01.31 DD カンマのみの行を0,に置き換え
+                //(音符文字が1つも無い小節のみ。前の行に音符がある小節の","は小節の終わりなので置き換えない)
+                strInput = this.t空の小節に0を補う(strInput);
+
                 strInputHeader = regexForStrippingHeadingLines.Replace(strInputHeader, "");
                 strInput = strInputHeader + "\n" + strInput;
 
@@ -3258,9 +3573,13 @@ namespace TJAPlayer3
 
                         this.t入力_行解析譜面_V4(str);
 
-                        if (!String.IsNullOrEmpty(strSplit読み込むコース[i]))
+                        // strSplitした後の譜面は末尾に空要素が付くため、元の配列より長くなることがある
+                        if (i < strSplit読み込むコース.Length && !String.IsNullOrEmpty(strSplit読み込むコース[i]))
                             this.tDanExamLoad(strSplit読み込むコース[i]);
                     }
+
+                    if (this.bHBScroll譜面)
+                        this.tHBScroll連打の判定開始を調整する();
                 }
                 catch (Exception ex)
                 {
@@ -3357,6 +3676,18 @@ namespace TJAPlayer3
         /// 譜面読み込みメソッドV4で使用。
         /// </summary>
         /// <param name="InputText"></param>
+        /// <summary>
+        /// 太鼓さん次郎が読み取る引数の最大文字数(命令名直後の空白を含む)。
+        /// 太鼓さん次郎(ver2.92)の譜面読み込み処理を逆アセンブルして確認した値(Tatelierと同じ)。
+        /// </summary>
+        private static readonly Dictionary<string, int> TaikojiroArgLength = new Dictionary<string, int>()
+        {
+            { "#BPMCHANGE", 8 },
+            { "#SCROLL", 8 },
+            { "#MEASURE", 10 },
+            { "#DELAY", 10 },
+        };
+
         private void t命令を挿入する(string InputText)
         {
             string[] SplitComma(string input)
@@ -3406,6 +3737,18 @@ namespace TJAPlayer3
                     break;
             }
 
+            // HBSCROLL譜面では、太鼓さん次郎と同じく命令名の直後から決まった文字数までしか引数を読まない
+            // (例: 「#MEASURE 1/60000000」は「 1/6000000」として読む)
+            if (this.bHBScroll譜面 && argument != null && TaikojiroArgLength.TryGetValue(command, out int nMaxLength))
+            {
+                string raw = InputText.Substring(command.Length);
+                if (raw.Length > nMaxLength)
+                    raw = raw.Substring(0, nMaxLength);
+                raw = raw.Trim();
+                if (raw.Length > 0)
+                    argument = raw;
+            }
+
             char[] chDelimiter = new char[] { ' ' };
             string[] strArray = null;
 
@@ -3413,14 +3756,16 @@ namespace TJAPlayer3
             {
                 //#STARTと同時に鳴らすのはどうかと思うけどしゃーなしだな。
                 AddMusicPreTimeMs(); // 音源を鳴らす前に遅延。
+                this.tTaikojiro時刻を開始する();
                 var chip = new CChip();
 
                 chip.nチャンネル番号 = 0x01;
                 chip.n発声位置 = 384;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.fBMSCROLLTime = this.dbNowBMScollTime;
+                chip.dbHBScrollTime = this.dbNowChipTime;
                 chip.n整数値 = 0x01;
                 chip.n整数値_内部番号 = 1;
 
@@ -3430,9 +3775,9 @@ namespace TJAPlayer3
                 var chip1 = new CChip();
                 chip1.nチャンネル番号 = 0x54;
                 //chip1.n発声位置 = 384;
-                //chip1.n発声時刻ms = (int)this.dbNowTime;
+                //chip1.n発声時刻ms = (int)this.dbNowChipTime;
                 if (this.nMOVIEOFFSET == 0)
-                    chip1.n発声時刻ms = (int)this.dbNowTime;
+                    chip1.n発声時刻ms = (int)this.dbNowChipTime;
                 else
                     chip1.n発声時刻ms = (int)this.nMOVIEOFFSET;
                 chip1.dbBPM = this.dbNowBPM;
@@ -3455,7 +3800,7 @@ namespace TJAPlayer3
                 chip.nチャンネル番号 = 0xFF;
                 chip.n発声位置 = ((this.n現在の小節数 + 2) * 384);
                 //chip.n発声時刻ms = (int)( this.dbNowTime + ((15000.0 / this.dbNowBPM * ( 4.0 / 4.0 )) * 16.0) * 2  );
-                chip.n発声時刻ms = (int)(this.dbNowTime + 1000); //2016.07.16 kairera0467 終了時から1秒後に設置するよう変更。
+                chip.n発声時刻ms = (int)(this.dbNowChipTime + 1000); //2016.07.16 kairera0467 終了時から1秒後に設置するよう変更。
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値 = 0xFF;
@@ -3484,9 +3829,10 @@ namespace TJAPlayer3
             else if (command == "#BPMCHANGE")
             {
                 double dbBPM = Convert.ToDouble(argument);
+                this.tj時刻?.OnBPMChange();
                 this.dbNowBPM = dbBPM;
 
-                this.listBPM.Add(this.n内部番号BPM1to - 1, new CBPM() { n内部番号 = this.n内部番号BPM1to - 1, n表記上の番号 = 0, dbBPM値 = dbBPM, bpm_change_time = this.dbNowTime, bpm_change_bmscroll_time = this.dbNowBMScollTime, bpm_change_course = this.n現在のコース });
+                this.listBPM.Add(this.n内部番号BPM1to - 1, new CBPM() { n内部番号 = this.n内部番号BPM1to - 1, n表記上の番号 = 0, dbBPM値 = dbBPM, bpm_change_time = this.dbNowTime, bpm_change_bmscroll_time = this.dbNowBMScollTime, bpm_change_course = this.n現在のコース, bpm_hb_time = this.dbNowChipTime, bHBScroll対象 = this.tHBScroll対象か() });
 
 
                 //チップ追加して割り込んでみる。
@@ -3494,10 +3840,11 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0x08;
                 chip.n発声位置 = ((this.n現在の小節数) * 384);
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.fBMSCROLLTime = (float)this.dbNowBMScollTime;
+                chip.dbHBScrollTime = this.dbNowChipTime;
                 chip.dbBPM = dbBPM;
                 chip.n整数値_内部番号 = this.n内部番号BPM1to - 1;
 
@@ -3508,10 +3855,11 @@ namespace TJAPlayer3
                 var chip1 = new CChip();
                 chip1.nチャンネル番号 = 0x9C;
                 chip1.n発声位置 = ((this.n現在の小節数) * 384);
-                chip1.n発声時刻ms = (int)this.dbNowTime;
+                chip1.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip1.fBMSCROLLTime = (float)this.dbNowBMScollTime;
+                chip1.dbHBScrollTime = this.dbNowChipTime;
                 chip1.dbBPM = dbBPM;
                 chip1.dbSCROLL = this.dbNowScroll;
                 chip1.n整数値_内部番号 = this.n内部番号BPM1to - 1;
@@ -3562,7 +3910,7 @@ namespace TJAPlayer3
 
                     chip.nチャンネル番号 = 0x9D;
                     chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                    chip.n発声時刻ms = (int)this.dbNowTime;
+                    chip.n発声時刻ms = (int)this.dbNowChipTime;
                     chip.fNow_Measure_m = this.fNow_Measure_m;
                     chip.fNow_Measure_s = this.fNow_Measure_s;
                     chip.n整数値_内部番号 = this.n内部番号SCROLL1to;
@@ -3600,7 +3948,7 @@ namespace TJAPlayer3
 
                     chip.nチャンネル番号 = 0x9D;
                     chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                    chip.n発声時刻ms = (int)this.dbNowTime;
+                    chip.n発声時刻ms = (int)this.dbNowChipTime;
                     chip.fNow_Measure_m = this.fNow_Measure_m;
                     chip.fNow_Measure_s = this.fNow_Measure_s;
                     chip.n整数値_内部番号 = this.n内部番号SCROLL1to;
@@ -3628,6 +3976,8 @@ namespace TJAPlayer3
                 dbLength[1] = Convert.ToDouble(strArray[1]);
 
                 double db小節長倍率 = dbLength[0] / dbLength[1];
+                this.dbNow_Measure_s = dbLength[0];
+                this.dbNow_Measure_m = dbLength[1];
                 this.dbBarLength = db小節長倍率;
                 this.fNow_Measure_m = (float)dbLength[1];
                 this.fNow_Measure_s = (float)dbLength[0];
@@ -3636,7 +3986,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0x02;
                 chip.n発声位置 = ((this.n現在の小節数) * 384);
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.dbSCROLL = this.dbNowScroll;
@@ -3653,7 +4003,8 @@ namespace TJAPlayer3
                 double nDELAY = (Convert.ToDouble(argument) * 1000.0);
 
 
-                this.listDELAY.Add(this.n内部番号DELAY1to, new CDELAY() { n内部番号 = this.n内部番号DELAY1to, n表記上の番号 = 0, nDELAY値 = (int)nDELAY, delay_bmscroll_time = this.dbLastBMScrollTime, delay_bpm = this.dbNowBPM, delay_course = this.n現在のコース, delay_time = this.dbLastTime });
+                var cDELAY = new CDELAY() { n内部番号 = this.n内部番号DELAY1to, n表記上の番号 = 0, nDELAY値 = (int)nDELAY, delay_bmscroll_time = this.dbLastBMScrollTime, delay_bpm = this.dbNowBPM, delay_course = this.n現在のコース, delay_time = this.dbLastTime, delay_start_time = this.dbNowChipTime, bHBScroll対象 = this.tHBScroll対象か() };
+                this.listDELAY.Add(this.n内部番号DELAY1to, cDELAY);
 
 
                 //チップ追加して割り込んでみる。
@@ -3661,16 +4012,18 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xDC;
                 chip.n発声位置 = ((this.n現在の小節数) * 384);
-                chip.db発声時刻ms = this.dbNowTime;
+                chip.db発声時刻ms = this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.nコース = this.n現在のコース;
                 chip.n整数値_内部番号 = this.n内部番号DELAY1to;
                 chip.fBMSCROLLTime = this.dbNowBMScollTime;
+                chip.dbHBScrollTime = this.dbNowChipTime;
                 // チップを配置。
 
                 this.dbNowTime += nDELAY;
                 this.dbNowBMScollTime += nDELAY * this.dbNowBPM / 15000;
+                this.tj時刻?.OnDelay(Convert.ToDouble(argument), this.dbNowBPM, cDELAY);
 
                 this.listChip.Add(chip);
                 this.n内部番号DELAY1to++;
@@ -3683,7 +4036,7 @@ namespace TJAPlayer3
                 chip.nチャンネル番号 = 0x9E;
                 chip.n発声位置 = ((this.n現在の小節数) * 384);
                 chip.dbBPM = this.dbNowBPM;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 1;
@@ -3698,7 +4051,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0x9F;
                 chip.n発声位置 = ((this.n現在の小節数) * 384);
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.dbBPM = this.dbNowBPM;
@@ -3715,11 +4068,11 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xDD;
                 chip.n発声位置 = ((this.n現在の小節数 - 1) * 384);
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 1;
-                chip.db発声時刻ms = this.dbNowTime;
+                chip.db発声時刻ms = this.dbNowChipTime;
                 // チップを配置。
                 this.listChip.Add(chip);
             }
@@ -3729,6 +4082,7 @@ namespace TJAPlayer3
                 this.bチップがある.Branch = true;
                 this.b最初の分岐である = false;
                 this.b分岐を一回でも開始した = true;
+                this.eHBScroll最初の分岐コース = null;
 
                 //分岐:分岐スタート
                 E分岐種類 e条件;
@@ -3801,7 +4155,7 @@ namespace TJAPlayer3
                 chip.fNow_Measure_s = c小節前の小節線情報.fNow_Measure_s;
 
                 //ノーツ * 0.5分後ろにして、ノーツが残らないようにする
-                chip.n分岐時刻ms = this.dbNowTime - ((15000.0 / this.dbNowBPM * (this.fNow_Measure_s / this.fNow_Measure_m)) * 0.5);
+                chip.n分岐時刻ms = this.dbNowChipTime - ((15000.0 / this.dbNowBPM * (this.fNow_Measure_s / this.fNow_Measure_m)) * 0.5);
                 chip.e分岐の種類 = e条件;
                 chip.n条件数値A = nNum[0];// listに追加していたが仕様を変更。
                 chip.n条件数値B = nNum[1];// ""
@@ -3827,13 +4181,17 @@ namespace TJAPlayer3
                     this.n現在のコース = ECourse.eExpert;//分岐:玄人譜面
                 else if (command == "#M")
                     this.n現在のコース = ECourse.eMaster;//分岐:達人譜面
+
+                // HBSCROLL: 分岐中のBPM区間は最初に書かれた分岐のものを使う
+                if (this.eHBScroll最初の分岐コース == null)
+                    this.eHBScroll最初の分岐コース = this.n現在のコース;
             }
             else if (command == "#LEVELHOLD")
             {
                 var chip = new CChip();
                 chip.nチャンネル番号 = 0xE1;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 1;
@@ -3847,7 +4205,7 @@ namespace TJAPlayer3
                 //End用チャンネルをEmptyから引っ張ってきた。
                 GoBranch.nチャンネル番号 = 0x52;
                 GoBranch.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                GoBranch.n発声時刻ms = (int)this.dbNowTime;
+                GoBranch.n発声時刻ms = (int)this.dbNowChipTime;
                 GoBranch.fNow_Measure_m = this.fNow_Measure_m;
                 GoBranch.fNow_Measure_s = this.fNow_Measure_s;
                 GoBranch.dbSCROLL = this.dbNowScroll;
@@ -3868,7 +4226,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xE0;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime + 1;
+                chip.n発声時刻ms = (int)this.dbNowChipTime + 1;
                 chip.n整数値_内部番号 = 1;
                 chip.nコース = this.n現在のコース;
                 this.bBARLINECUE[0] = 1;
@@ -3881,7 +4239,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xE0;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime + 1;
+                chip.n発声時刻ms = (int)this.dbNowChipTime + 1;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 2;
@@ -3898,7 +4256,7 @@ namespace TJAPlayer3
                 var chip = new CChip();
 
                 chip.nチャンネル番号 = 0xF1;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 0;
@@ -3919,7 +4277,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xF2;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 0;
@@ -3944,7 +4302,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xF3;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 0;
@@ -3969,7 +4327,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0xE2;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 chip.n整数値_内部番号 = 0;
@@ -3994,7 +4352,7 @@ namespace TJAPlayer3
 
                 chip.nチャンネル番号 = 0x9B;
                 chip.n発声位置 = ((this.n現在の小節数) * 384) - 1;
-                chip.n発声時刻ms = (int)this.dbNowTime;
+                chip.n発声時刻ms = (int)this.dbNowChipTime;
                 chip.fNow_Measure_m = this.fNow_Measure_m;
                 chip.fNow_Measure_s = this.fNow_Measure_s;
                 this.dbNowTime += delayTime;
@@ -4006,6 +4364,7 @@ namespace TJAPlayer3
                 this.listChip.Add(chip);
 
                 AddMusicPreTimeMs(); // 段位の幕が開いてからの遅延。
+                this.tTaikojiro時刻を開始する();
 
                 strArray = SplitComma(argument); // \,をエスケープ処理するメソッドだぞっ
 
@@ -4066,7 +4425,7 @@ namespace TJAPlayer3
 
                 nextSongnextSongChip.nチャンネル番号 = 0x01;
                 nextSongnextSongChip.n発声位置 = 384;
-                nextSongnextSongChip.n発声時刻ms = (int)this.dbNowTime;
+                nextSongnextSongChip.n発声時刻ms = (int)this.dbNowChipTime;
                 nextSongnextSongChip.fNow_Measure_m = this.fNow_Measure_m;
                 nextSongnextSongChip.fNow_Measure_s = this.fNow_Measure_s;
                 nextSongnextSongChip.n整数値 = 0x01;
@@ -4096,6 +4455,9 @@ namespace TJAPlayer3
                 cBranchStart.db移動待機時刻 = this.db移動待機時刻;
                 cBranchStart.db再生速度 = this.db再生速度;
                 cBranchStart.db出現時刻 = this.db出現時刻;
+                this.tj時刻_分岐開始時 = this.tj時刻?.Clone();
+                this.dbNow_Measure_s_分岐開始時 = this.dbNow_Measure_s;
+                this.dbNow_Measure_m_分岐開始時 = this.dbNow_Measure_m;
                 #endregion
             }
             else
@@ -4112,6 +4474,9 @@ namespace TJAPlayer3
                 this.db移動待機時刻 = cBranchStart.db移動待機時刻;
                 this.db再生速度 = cBranchStart.db再生速度;
                 this.db出現時刻 = cBranchStart.db出現時刻;
+                this.tj時刻 = this.tj時刻_分岐開始時?.Clone();
+                this.dbNow_Measure_s = this.dbNow_Measure_s_分岐開始時;
+                this.dbNow_Measure_m = this.dbNow_Measure_m_分岐開始時;
                 #endregion
             }
         }
@@ -4200,7 +4565,7 @@ namespace TJAPlayer3
                             CChip chip = new CChip();
                             chip.n発声位置 = ((this.n現在の小節数) * 384);
                             chip.nチャンネル番号 = 0x50;
-                            chip.n発声時刻ms = (int)this.dbNowTime;
+                            chip.n発声時刻ms = (int)this.dbNowChipTime;
                             chip.n整数値 = this.n現在の小節数;
                             chip.n文字数 = n文字数;
                             chip.n整数値_内部番号 = this.n現在の小節数;
@@ -4211,6 +4576,7 @@ namespace TJAPlayer3
                             chip.dbSCROLL = this.dbNowScroll;
                             chip.dbSCROLL_Y = this.dbNowScrollY;
                             chip.fBMSCROLLTime = (float)this.dbNowBMScollTime;
+                            chip.dbHBScrollTime = this.dbNowChipTime;
 
                             if (IsEndedBranching)
                                 chip.nコース = (ECourse)i;
@@ -4251,14 +4617,22 @@ namespace TJAPlayer3
                         //1拍の時間を計算
                         double db1拍 = (60.0 / this.dbNowBPM) / 4.0;
                         //forループ(拍数)
-                        for (int measure = 1; measure < this.fNow_Measure_s; measure++)
+                        //拍線は4分音符ごとに置くため、本数は分子ではなく小節の長さ(分子/分母×4)から求める。
+                        //(分子だけで数えると「#MEASURE 8971/6000」で8970本になり、演奏画面が固まる)
+                        double db拍数 = this.fNow_Measure_m != 0 ? (this.fNow_Measure_s / this.fNow_Measure_m) * 4.0 : 0;
+                        //HBSCROLL譜面では作らない。太鼓では拍線を描かない(CStage演奏画面共通の0x51参照)うえ、
+                        //HBSCROLL譜面は「#MEASURE 1000/1」のような長い小節で拍線が数万本になり、毎フレームの位置計算で重くなるため。
+                        if (this.bHBScroll譜面)
+                            db拍数 = 0;
+                        for (int measure = 1; measure < db拍数; measure++)
                         {
                             CChip hakusen = new CChip();
                             hakusen.n発声位置 = ((this.n現在の小節数) * 384);
-                            hakusen.n発声時刻ms = (int)(this.dbNowTime + (((db1拍 * 4.0)) * measure) * 1000.0);
+                            hakusen.n発声時刻ms = (int)(this.dbNowChipTime + (((db1拍 * 4.0)) * measure) * 1000.0);
                             hakusen.nチャンネル番号 = 0x51;
-                            //hakusen.n発声時刻ms = (int)this.dbNowTime;
+                            //hakusen.n発声時刻ms = (int)this.dbNowChipTime;
                             hakusen.fBMSCROLLTime = this.dbNowBMScollTime;
+                            hakusen.dbHBScrollTime = this.dbNowChipTime;
                             hakusen.n整数値_内部番号 = this.n現在の小節数;
                             hakusen.n整数値 = 0;
                             hakusen.dbBPM = this.dbNowBPM;
@@ -4282,7 +4656,9 @@ namespace TJAPlayer3
                     {
                         if (InputText.Substring(n, 1) == ",")
                         {
+                            this.tj時刻?.EndMeasure(this.dbNow_Measure_s, this.dbNow_Measure_m);
                             this.n現在の小節数++;
+                            this.tj時刻?.BeginMeasure(this.t小節の文字数を取得(this.n現在の小節数));
                             this.b小節線を挿入している = false;
                             return;
                         }
@@ -4303,6 +4679,7 @@ namespace TJAPlayer3
                                 {
                                     this.dbNowTime += (15000.0 / this.dbNowBPM * (this.fNow_Measure_s / this.fNow_Measure_m) * (16.0 / n文字数));
                                     this.dbNowBMScollTime += (double)((this.dbBarLength) * (16.0 / n文字数));
+                                    this.tj時刻?.AdvanceChar(CTaikojiroTime.Get1文字の長さ(this.dbNowBPM, this.dbNow_Measure_s, this.dbNow_Measure_m, n文字数));
                                     continue;
                                 }
                                 else
@@ -4325,10 +4702,11 @@ namespace TJAPlayer3
                                 chip.nチャンネル番号 = 0x10 + nObjectNum;
                                 //chip.n発声位置 = (this.n現在の小節数 * 384) + ((384 * n) / n文字数);
                                 chip.n発声位置 = (int)((this.n現在の小節数 * 384.0) + ((384.0 * n) / n文字数));
-                                chip.db発声位置 = this.dbNowTime;
-                                chip.n発声時刻ms = (int)this.dbNowTime;
+                                chip.db発声位置 = this.dbNowChipTime;
+                                chip.n発声時刻ms = (int)this.dbNowChipTime;
                                 //chip.fBMSCROLLTime = (float)(( this.dbBarLength ) * (16.0f / this.n各小節の文字数[this.n現在の小節数]));
                                 chip.fBMSCROLLTime = (float)this.dbNowBMScollTime;
+                                chip.dbHBScrollTime = this.dbNowChipTime;
                                 chip.n整数値 = nObjectNum;
                                 chip.n整数値_内部番号 = 1;
                                 chip.IsEndedBranching = IsEndedBranching;
@@ -4422,16 +4800,18 @@ namespace TJAPlayer3
                                 if (nObjectNum == 8)
                                 {
                                     chip.nノーツ終了位置 = (this.n現在の小節数 * 384) + ((384 * n) / n文字数);
-                                    chip.nノーツ終了時刻ms = (int)this.dbNowTime;
+                                    chip.nノーツ終了時刻ms = (int)this.dbNowChipTime;
                                     chip.fBMSCROLLTime_end = (float)this.dbNowBMScollTime;
+                                    chip.dbHBScrollTime_end = this.dbNowChipTime;
 
                                     chip.nノーツ出現時刻ms = listChip[nNowRollCount].nノーツ出現時刻ms;
                                     chip.nノーツ移動開始時刻ms = listChip[nNowRollCount].nノーツ移動開始時刻ms;
 
                                     chip.n連打音符State = nNowRoll;
                                     listChip[nNowRollCount].nノーツ終了位置 = (this.n現在の小節数 * 384) + ((384 * n) / n文字数);
-                                    listChip[nNowRollCount].nノーツ終了時刻ms = (int)this.dbNowTime;
+                                    listChip[nNowRollCount].nノーツ終了時刻ms = (int)this.dbNowChipTime;
                                     listChip[nNowRollCount].fBMSCROLLTime_end = (int)this.dbNowBMScollTime;
+                                    listChip[nNowRollCount].dbHBScrollTime_end = this.dbNowChipTime;
                                     //listChip[ nNowRollCount ].dbBPM = this.dbNowBPM;
                                     //listChip[ nNowRollCount ].dbSCROLL = this.dbNowSCROLL;
                                     nNowRoll = 0;
@@ -4526,6 +4906,7 @@ namespace TJAPlayer3
                         this.dbLastBMScrollTime = this.dbNowBMScollTime;
                         this.dbNowTime += (15000.0 / this.dbNowBPM * (this.fNow_Measure_s / this.fNow_Measure_m) * (16.0 / n文字数));
                         this.dbNowBMScollTime += (((this.fNow_Measure_s / this.fNow_Measure_m)) * (16.0 / (double)n文字数));
+                        this.tj時刻?.AdvanceChar(CTaikojiroTime.Get1文字の長さ(this.dbNowBPM, this.dbNow_Measure_s, this.dbNow_Measure_m, n文字数));
                     }
                 }
             }
@@ -4540,6 +4921,10 @@ namespace TJAPlayer3
         {
             if (TJAPlayer3.actEnumSongs.b活性化してない)
             {
+                if (InputText.Equals("#HBSCROLL") || InputText.Equals("#BMSCROLL"))
+                {
+                    this.bHBScroll譜面 = true;
+                }
                 if (InputText.Equals("#HBSCROLL") && TJAPlayer3.ConfigIni.bスクロールモードを上書き == false)
                 {
                     TJAPlayer3.ConfigIni.eScrollMode = EScrollMode.HBSCROLL;

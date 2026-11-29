@@ -496,6 +496,12 @@ namespace TJAPlayer3
 							}
                             TJAPlayer3.DTX.t太鼓チップのランダム化( TJAPlayer3.ConfigIni.eRandom.Taiko );
 
+                            // HBSCROLL譜面: 曲が終わった後の飾りの音符を音符数から外す (音声の長さが分かってから、ゲージの初期化より前に行う)
+                            int n曲の終わり = TJAPlayer3.DTX.tHBScroll曲の終わりの時刻();
+                            TJAPlayer3.DTX.tHBScroll曲の範囲外の音符を外す( n曲の終わり );
+                            if ( TJAPlayer3.DTX_2P != null && TJAPlayer3.ConfigIni.nPlayerCount >= 2 )
+                                TJAPlayer3.DTX_2P.tHBScroll曲の範囲外の音符を外す( n曲の終わり );
+
 							TJAPlayer3.stage演奏ドラム画面.On活性化();
 
 							span = (TimeSpan) ( DateTime.Now - timeBeginLoadWAV );

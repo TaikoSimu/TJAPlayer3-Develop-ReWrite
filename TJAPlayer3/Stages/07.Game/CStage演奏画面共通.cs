@@ -802,7 +802,12 @@ namespace TJAPlayer3
 
         public CDTX.CChip[] chip現在処理中の連打チップ = new CDTX.CChip[ 4 ];
 
-        protected const int NOTE_GAP = 25;        
+        protected const int NOTE_GAP = 25;
+
+        /// <summary>
+        /// HBSCROLL: プレイヤーごとの、このフレームの現在時刻の情報(t進行描画_チップで更新)
+        /// </summary>
+        protected CHBScroll.STカメラ[] stHBScrollカメラ = new CHBScroll.STカメラ[ 4 ];
         public int nLoopCount_Clear;
         protected int[] nScore = new int[11];
         protected int[] nHand = new int[4];
@@ -1491,9 +1496,6 @@ namespace TJAPlayer3
                                             this.nHand[nPlayer]++;
                                         else
                                             this.nHand[nPlayer] = 0;
-
-                                        if (TJAPlayer3.stage演奏ドラム画面.actPlayInfo.dbBPM < 0 && (TJAPlayer3.ConfigIni.eScrollMode == EScrollMode.HBSCROLL))
-                                            pChip.fBMSCROLLTime -= TJAPlayer3.stage演奏ドラム画面.actPlayInfo.dbBPM * -0.05;
 
                                         TJAPlayer3.stage演奏ドラム画面.actTaikoLaneFlash.PlayerLane[nPlayer].Start(PlayerLane.FlashType.Red);
                                         //CDTXMania.stage演奏ドラム画面.actChipFireTaiko.Start( pChip.nチャンネル番号 == 0x15 ? 1 : 3, nPlayer );
@@ -3185,7 +3187,13 @@ namespace TJAPlayer3
 
             //CDTXMania.act文字コンソール.tPrint(0, 0, C文字コンソール.Eフォント種別.灰, this.nLoopCount_Clear.ToString()  );
 
-            float? play_bpm_time = null;
+            // HBSCROLL(#HBSCROLL/#BMSCROLL): 現在時刻の情報はフレームごとに1回だけ求める
+            CHBScroll hbScroll = null;
+            if ( configIni.eScrollMode == EScrollMode.BMSCROLL || configIni.eScrollMode == EScrollMode.HBSCROLL )
+            {
+                hbScroll = CHBScroll.Get( dTX );
+                this.stHBScrollカメラ[ nPlayer ] = hbScroll.GetCamera( dTX, n現在時刻ms );
+            }
 
             //for ( int nCurrentTopChip = this.n現在のトップChip; nCurrentTopChip < dTX.listChip.Count; nCurrentTopChip++ )
             for ( int nCurrentTopChip = dTX.listChip.Count - 1; nCurrentTopChip > 0; nCurrentTopChip-- )
@@ -3200,18 +3208,15 @@ namespace TJAPlayer3
                 if ( pChip.nノーツ終了時刻ms != 0 )
                     pChip.nバーからのノーツ末端距離dot = (int)((pChip.nノーツ終了時刻ms - n現在時刻ms) * pChip.dbBPM * pChip.dbSCROLL * (db現在の譜面スクロール速度.Drums + 1) / 502.8594 / 5.0);
 
-                if ( configIni.eScrollMode == EScrollMode.BMSCROLL || configIni.eScrollMode == EScrollMode.HBSCROLL )
+                if ( hbScroll != null )
                 {
-                    if( !play_bpm_time.HasValue )
-                    {
-                        play_bpm_time = this.GetNowPBMTime( dTX, 0 );
-                    }
-
+                    // #BMSCROLLは#SCROLLを無視する
                     var dbSCROLL = configIni.eScrollMode == EScrollMode.BMSCROLL ? 1.0 : pChip.dbSCROLL;
+                    var dbScale = dbSCROLL * ( db現在の譜面スクロール速度.Drums + 1.0 ) / 10.0;
 
-                    pChip.nバーからの距離dot.Taiko = (int)(3 * 0.8335 * ((pChip.fBMSCROLLTime * NOTE_GAP) - (play_bpm_time * NOTE_GAP)) * dbSCROLL * (db現在の譜面スクロール速度.Drums + 1) / 2 / 5.0);
+                    pChip.nバーからの距離dot.Taiko = hbScroll.GetDistance( pChip.dbHBScrollTime, ref pChip.nHBScroll区間, this.stHBScrollカメラ[ nPlayer ], dbScale );
                     if ( pChip.nノーツ終了時刻ms != 0 )
-                        pChip.nバーからのノーツ末端距離dot = (int)(3 * 0.8335 * ((pChip.fBMSCROLLTime_end * NOTE_GAP) - (play_bpm_time * NOTE_GAP)) * pChip.dbSCROLL * (db現在の譜面スクロール速度.Drums + 1.0) / 2 / 5.0);
+                        pChip.nバーからのノーツ末端距離dot = hbScroll.GetDistance( pChip.dbHBScrollTime_end, ref pChip.nHBScroll区間_end, this.stHBScrollカメラ[ nPlayer ], dbScale );
                 }
 
 				int instIndex = (int) pChip.e楽器パート;
