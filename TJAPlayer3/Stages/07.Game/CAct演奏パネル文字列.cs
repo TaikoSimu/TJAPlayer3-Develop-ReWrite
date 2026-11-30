@@ -92,7 +92,10 @@ namespace TJAPlayer3
 				}
                 if( !string.IsNullOrEmpty(genreName) )
                 {
-                    if (genreName.Equals("J-POP"))
+                    // 「ポップス」「キッズ」「ゲームバラエティ」は今のジャンル名(CSkin.SongSelect_GenreName)。
+                    // 以前は古い名前(J-POP・どうよう・ゲームミュージック)しか見ておらず、
+                    // これらの曲では演奏画面にジャンルが出なかった(元リポジトリの issue #72、2026-11-30)
+                    if (genreName.Equals("J-POP") || genreName.Equals("ポップス"))
                     {
                         this.txGENRE = TJAPlayer3.Tx.TxCGen("Pops");
                     }
@@ -100,7 +103,7 @@ namespace TJAPlayer3
                     {
                         this.txGENRE = TJAPlayer3.Tx.TxCGen("Anime");
                     }
-                    else if(genreName.Equals( "ゲームミュージック" ) )
+                    else if(genreName.Equals( "ゲームミュージック" ) || genreName.Equals("ゲームバラエティ"))
                     {
                         this.txGENRE = TJAPlayer3.Tx.TxCGen("Game");
                     }
@@ -116,7 +119,7 @@ namespace TJAPlayer3
                     {
                         this.txGENRE = TJAPlayer3.Tx.TxCGen("Variety");
                     }
-                    else if(genreName.Equals( "どうよう" ) )
+                    else if(genreName.Equals( "どうよう" ) || genreName.Equals("キッズ"))
                     {
                         this.txGENRE = TJAPlayer3.Tx.TxCGen("Child");
                     }
