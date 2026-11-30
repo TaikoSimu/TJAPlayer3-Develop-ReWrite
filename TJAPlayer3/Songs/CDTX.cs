@@ -1236,6 +1236,8 @@ namespace TJAPlayer3
         public bool HIDDENLEVEL;
         public STDGBVALUE<int> LEVEL;
         public bool bLyrics;
+        private bool bLYRICFILE指定あり;   // ヘッダに LYRICFILE: がある
+        private bool b歌詞命令あり;        // 譜面に #LYRIC が 1 つでもある（あれば lrc より優先する）
         public int[] LEVELtaiko = new int[(int)Difficulty.Total] { -1, -1, -1, -1, -1, -1, -1 };
         public Dictionary<int, CAVI> listAVI;
         public Dictionary<int, CAVIPAN> listAVIPAN;
@@ -1618,6 +1620,8 @@ namespace TJAPlayer3
             this.PANEL = "";
             this.GENRE = "";
             this.bLyrics = false;
+            this.bLYRICFILE指定あり = false;
+            this.b歌詞命令あり = false;
             this.eジャンル = Eジャンル.None;
             this.PREVIEW = "";
             this.PREIMAGE = "";
@@ -2550,6 +2554,7 @@ namespace TJAPlayer3
                         //timeBeginLoad = DateTime.Now;
                         this.n内部番号BRANCH1to = 0;
                         this.n内部番号JSCROLL1to = 0;
+                        this.t歌詞ファイルを自動で読み込む();
                         #region [ 発声時刻の計算 ]
                         double bpm = 120.0;
                         //double dbBarLength = 1.0;
@@ -2939,6 +2944,14 @@ namespace TJAPlayer3
                         this.listLyric2 = tmplistlyric;
                         this.listLyric2.Sort((a, b) => a.Time.CompareTo(b.Time));
                         #endregion
+
+                        // #LYRIC が 1 つでもあれば、lrc ファイルの歌詞は使わない（#LYRIC を優先する）
+                        if (this.b歌詞命令あり && this.listLyric2.Count > 0)
+                        {
+                            foreach (var lyric in this.listLyric2)
+                                lyric.TextTex?.Dispose();
+                            this.listLyric2.Clear();
+                        }
 
                         this.nBGMAdjust = 0;
                         this.t各自動再生音チップの再生時刻を変更する(nBGMAdjust);
@@ -4271,6 +4284,7 @@ namespace TJAPlayer3
 
                 this.listChip.Add(chip);
                 this.bLyrics = true;
+                this.b歌詞命令あり = true;
             }
             else if (command == "#DIRECTION")
             {
@@ -5554,6 +5568,7 @@ namespace TJAPlayer3
             {
                 if (!string.IsNullOrEmpty(strCommandParam))
                 {
+                    this.bLYRICFILE指定あり = true;
                     string[] strFiles = SplitComma(strCommandParam);
                     string[] strFilePath = new string[strFiles.Length];
                     for (int index = 0; index < strFiles.Length; index++)
@@ -5672,6 +5687,42 @@ namespace TJAPlayer3
         }
 
         /// <summary>
+        /// ヘッダに LYRICFILE: が無く、譜面に #LYRIC も無い時に、lrc ファイルを自動で探して読み込む。
+        /// 探す順番：①譜面と同じ名前(例: 曲.tja → 曲.lrc) ②音源(WAVE:)と同じ名前(例: 曲.ogg → 曲.lrc)
+        /// 時刻は、LYRICFILE: と同じく音源の再生開始を 0 とする。
+        /// </summary>
+        private void t歌詞ファイルを自動で読み込む()
+        {
+            if (this.bLYRICFILE指定あり || this.b歌詞命令あり)
+                return;
+
+            var candidates = new List<string>();
+            if (!string.IsNullOrEmpty(this.strファイル名の絶対パス))
+                candidates.Add(Path.ChangeExtension(this.strファイル名の絶対パス, ".lrc"));
+            if (!string.IsNullOrEmpty(this.strBGM_PATH))
+                candidates.Add(Path.ChangeExtension(Path.Combine(this.strフォルダ名, this.strBGM_PATH), ".lrc"));
+
+            foreach (string path in candidates)
+            {
+                if (!File.Exists(path))
+                    continue;
+                this.bLyrics = true;
+                if (TJAPlayer3.r現在のステージ.eステージID != CStage.Eステージ.曲読み込み)//起動時に重たくなってしまう問題の修正用
+                    return;
+                try
+                {
+                    this.LyricFileParser(path, 0);
+                    Trace.TraceInformation("歌詞ファイルを読み込みました。({0})", path);
+                }
+                catch (Exception e)
+                {
+                    Trace.TraceWarning("歌詞ファイルの読み込みに失敗しましたが、処理を続行します。({0}) {1}", path, e.Message);
+                }
+                return;
+            }
+        }
+
+        /// <summary>
         /// Lyricファイルのパースもどき
         /// 自力で作ったので、うまくパースしてくれないかも
         /// </summary>
@@ -5680,8 +5731,17 @@ namespace TJAPlayer3
         {
             string str = CJudgeTextEncoding.ReadTextFile(strFilePath);
             var strSplit後 = str.Split(this.dlmtEnter, StringSplitOptions.RemoveEmptyEntries);
-            Regex timeRegex = new Regex(@"^(\[)(\d{2})(:)(\d{2})([:.])(\d{2})(\])", RegexOptions.Multiline | RegexOptions.Compiled);
-            Regex timeRegexO = new Regex(@"^(\[)(\d{2})(:)(\d{2})(\])", RegexOptions.Multiline | RegexOptions.Compiled);
+            // [分:秒] [分:秒.xx] [分:秒.xxx] [分:秒:xx] に対応(2026-11-30: 小数 1〜3 桁に対応)
+            Regex timeRegex = new Regex(@"^\[(\d{1,3}):(\d{2})(?:[:.](\d{1,3}))?\]", RegexOptions.Compiled);
+            // [offset:ミリ秒] 正の値で歌詞を早く出す(LRC の決まり。2026-11-30 に対応)
+            Regex offsetRegex = new Regex(@"^\[offset:\s*([+-]?\d+)\s*\]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+            long offsetMs = 0;
+            foreach (string line in strSplit後)
+            {
+                Match m = offsetRegex.Match(line.Trim());
+                if (m.Success)
+                    offsetMs = long.Parse(m.Groups[1].Value);
+            }
             List<long> list;
             for (int i = 0; i < strSplit後.Length; i++)
             {
@@ -5690,25 +5750,17 @@ namespace TJAPlayer3
                 {
                     if (strSplit後[i].StartsWith("["))
                     {
-                        Match timestring = timeRegex.Match(strSplit後[i]), timestringO = timeRegexO.Match(strSplit後[i]);
-                        while (timestringO.Success || timestring.Success)
+                        Match timestring = timeRegex.Match(strSplit後[i]);
+                        while (timestring.Success)
                         {
-                            long time;
-                            if (timestring.Success)
-                            {
-                                time = Int32.Parse(timestring.Groups[2].Value) * 60000 + Int32.Parse(timestring.Groups[4].Value) * 1000 + Int32.Parse(timestring.Groups[6].Value) * 10;
-                                strSplit後[i] = strSplit後[i].Remove(0, 10);
-                            }
-                            else if (timestringO.Success)
-                            {
-                                time = Int32.Parse(timestringO.Groups[2].Value) * 60000 + Int32.Parse(timestringO.Groups[4].Value) * 1000;
-                                strSplit後[i] = strSplit後[i].Remove(0, 7);
-                            }
-                            else
-                                break;
+                            long time = long.Parse(timestring.Groups[1].Value) * 60000 + long.Parse(timestring.Groups[2].Value) * 1000;
+                            string frac = timestring.Groups[3].Value;
+                            if (frac.Length > 0)
+                                time += long.Parse(frac) * (frac.Length == 1 ? 100 : frac.Length == 2 ? 10 : 1);
+                            time = Math.Max(0, time - offsetMs);
+                            strSplit後[i] = strSplit後[i].Remove(0, timestring.Length);
                             list.Add(time);
                             timestring = timeRegex.Match(strSplit後[i]);
-                            timestringO = timeRegexO.Match(strSplit後[i]);
                         }
                         strSplit後[i] = strSplit後[i].Replace("\r", "").Replace("\n", "");
 
