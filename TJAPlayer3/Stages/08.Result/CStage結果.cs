@@ -150,6 +150,11 @@ namespace TJAPlayer3
 
 					b今までにフルコンボしたことがある[0] = ini.stセクション[0].bフルコンボである | ini.stセクション[0].bフルコンボである;
 
+					// 下の処理で stセクション[0] が今回の演奏記録に差し替えられても、
+					// 全難易度の王冠・スコアランクが失われないよう、先に控えておく
+					int[] n保存済みクリア = (int[])ini.stセクション[0].nクリア.Clone();
+					int[] n保存済みスコアランク = (int[])ini.stセクション[0].nスコアランク.Clone();
+
 					// #24459 上記の条件だと[HiSkill.***]でのランクしかチェックしていないので、BestRankと比較するよう変更。
 					if (this.nランク値[0] >= 0 && ini.stファイル.BestRank[0] > this.nランク値[0])       // #24459 2011.3.1 yyagi update BestRank
 					{
@@ -175,17 +180,22 @@ namespace TJAPlayer3
 						ini.stセクション[0] = this.st演奏記録[0];
 					}
 
-					if(TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Dan && TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Tower)
-					{
-						ini.stセクション[0].nクリア[TJAPlayer3.stage選曲.n確定された曲の難易度[0]] = this.nクリア;
-						ini.stセクション[0].nスコアランク[TJAPlayer3.stage選曲.n確定された曲の難易度[0]] = this.nスコアランク;
-					}
-
 					// ラストプレイ #23595 2011.1.9 ikanick
 					// オートじゃなければプレイ結果を書き込む
 					if (TJAPlayer3.ConfigIni.b太鼓パートAutoPlay == false)
 					{
 						ini.stセクション[0] = this.st演奏記録[0];
+					}
+
+					// 王冠・スコアランク：オートプレイでは記録しない。記録は今までの最高を下回らせない
+					ini.stセクション[0].nクリア = n保存済みクリア;
+					ini.stセクション[0].nスコアランク = n保存済みスコアランク;
+					if (TJAPlayer3.ConfigIni.b太鼓パートAutoPlay == false
+						&& TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Dan && TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Tower)
+					{
+						int n難易度 = TJAPlayer3.stage選曲.n確定された曲の難易度[0];
+						n保存済みクリア[n難易度] = Math.Max(n保存済みクリア[n難易度], this.nクリア);
+						n保存済みスコアランク[n難易度] = Math.Max(n保存済みスコアランク[n難易度], this.nスコアランク);
 					}
 
 					// #23596 10.11.16 add ikanick オートじゃないならクリア回数を1増やす
@@ -390,7 +400,7 @@ namespace TJAPlayer3
 
 		public void t後処理()
         {
-			if (!TJAPlayer3.ConfigIni.bAutoPlay[0])
+			if (!TJAPlayer3.ConfigIni.b太鼓パートAutoPlay)
 			{
 				if (TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Dan && TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Tower)
 				{
@@ -427,7 +437,7 @@ namespace TJAPlayer3
 			{
 				#region [ 選曲画面の譜面情報の更新 ]
 				//---------------------
-				if (!TJAPlayer3.bコンパクトモード)
+				if (!TJAPlayer3.bコンパクトモード && !TJAPlayer3.ConfigIni.b太鼓パートAutoPlay)
 				{
 					if (TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Dan && TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Tower)
 					{
