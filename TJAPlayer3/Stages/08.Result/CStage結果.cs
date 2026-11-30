@@ -331,10 +331,10 @@ namespace TJAPlayer3
 				}
 
 				#region ネームプレート
-				for (int i = 0; i < TJAPlayer3.ConfigIni.nPlayerCount; i++)
-				{
-					TJAPlayer3.NamePlate.tNamePlateDraw(28, 621, i);
-				}
+				// 結果画面は 1P の成績だけを出すので、ネームプレートも 1P だけ描く。
+				// 以前は 1P と 2P を同じ位置に描いていて、2P で遊ぶと 2P のものに隠れていた
+				// (元リポジトリの issue #67、2026-11-30)
+				TJAPlayer3.NamePlate.tNamePlateDraw(28, 621, 0);
 				#endregion
 
 				if (base.eフェーズID == CStage.Eフェーズ.共通_フェードイン)
