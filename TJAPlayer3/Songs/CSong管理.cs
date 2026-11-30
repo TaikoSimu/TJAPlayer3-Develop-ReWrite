@@ -1369,7 +1369,16 @@ namespace TJAPlayer3
 
 	    public static void t曲リストのソート1_絶対パス順( List<C曲リストノード> ノードリスト )
 	    {
+	        // 「とじる」(BACKBOX)は並べ替えると 1 か所にまとまってしまうので、いったん外して
+	        // 並べ替え、後で t曲リストへ後処理を適用する と同じく 8 件ごと(0, 8, 16…番目)に戻す
+	        // (元リポジトリの issue #71、2026-11-30)
+	        var listとじる = ノードリスト.FindAll(n => n.eノード種別 == C曲リストノード.Eノード種別.BACKBOX);
+	        ノードリスト.RemoveAll(n => n.eノード種別 == C曲リストノード.Eノード種別.BACKBOX);
+
 	        t曲リストのソート1_絶対パス順(ノードリスト, E楽器パート.TAIKO, 1, 0);
+
+	        for (int i = 0; i < listとじる.Count; i++)
+	            ノードリスト.Insert(Math.Min(i * (7 + 1), ノードリスト.Count), listとじる[i]);
 
 	        foreach( C曲リストノード c曲リストノード in ノードリスト )
 	        {
