@@ -1,0 +1,6 @@
+# Visual Studio のプロジェクト・ソリューション・バッチは CRLF で取り出す
+# (LF のままだと日本語パス下でビルド後イベントが失敗し、終了コード 9009 になるため)
+*.csproj text eol=crlf
+*.sln    text eol=crlf
+*.bat    text eol=crlf
+*.cmd    text eol=crlf
