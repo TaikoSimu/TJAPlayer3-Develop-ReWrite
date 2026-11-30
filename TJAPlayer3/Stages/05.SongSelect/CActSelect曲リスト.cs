@@ -302,7 +302,9 @@ namespace TJAPlayer3
 
 			List<C曲リストノード> list = TJAPlayer3.Songs管理.list曲ルート;
 			list.Insert(list.IndexOf(this.r現在選択中の曲) + 1, this.r現在選択中の曲.r親ノード);
-			this.r現在選択中の曲.r親ノード.Openindex = r現在選択中の曲.r親ノード.list子リスト.IndexOf(this.r現在選択中の曲);
+			// 「とじる」で閉じたときは位置を記録しない（次に開いたとき、前回遊んだ・選んでいた曲が選択されるように）
+			if (this.r現在選択中の曲.eノード種別 != C曲リストノード.Eノード種別.BACKBOX)
+				this.r現在選択中の曲.r親ノード.Openindex = r現在選択中の曲.r親ノード.list子リスト.IndexOf(this.r現在選択中の曲);
 			this.r現在選択中の曲 = this.r次の曲(r現在選択中の曲);
 			for (int index = 0; index < list.Count; index++)
 			{

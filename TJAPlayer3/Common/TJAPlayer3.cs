@@ -1339,6 +1339,7 @@ for (int i = 0; i < 3; i++) {
 									{
 										Trace.TraceInformation("----------------------");
 										Trace.TraceInformation("■ 選曲");
+										CStage結果.tBOXを閉じる();	// 演奏中止で戻ったときも曲フォルダを閉じる
 										stage選曲.On活性化();
 										r直前のステージ = r現在のステージ;
 										r現在のステージ = stage選曲;

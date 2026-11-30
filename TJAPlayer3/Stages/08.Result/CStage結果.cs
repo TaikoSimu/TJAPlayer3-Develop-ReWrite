@@ -370,6 +370,7 @@ namespace TJAPlayer3
 							TJAPlayer3.Skin.bgmリザルト音.t停止する();
 							TJAPlayer3.Skin.sound決定音.t再生する();
 							actFI.tフェードアウト開始();
+							tBOXを閉じる();
 							t後処理();
 							base.eフェーズID = CStage.Eフェーズ.共通_フェードアウト;
 							this.eフェードアウト完了時の戻り値 = E戻り値.完了;
@@ -379,9 +380,7 @@ namespace TJAPlayer3
 							TJAPlayer3.Skin.sound決定音.t再生する();
 							actFI.tフェードアウト開始();
 
-							if(TJAPlayer3.stage選曲.n確定された曲の難易度[0] != (int)Difficulty.Dan)
-								if (TJAPlayer3.stage選曲.r現在選択中の曲.r親ノード != null)
-									TJAPlayer3.stage選曲.act曲リスト.tBOXを出る();
+							tBOXを閉じる();
 
 							t後処理();
 
@@ -396,6 +395,18 @@ namespace TJAPlayer3
 				}
 			}
 			return 0;
+		}
+
+		/// <summary>
+		/// 曲フォルダ内の曲を遊んだ場合、フォルダを閉じた状態で選曲画面に戻す。
+		/// 閉じるときに位置が記録されるので、同じフォルダを開き直すと遊んだ曲が選択される。
+		/// </summary>
+		public static void tBOXを閉じる()
+		{
+			if (TJAPlayer3.stage選曲.n確定された曲の難易度[0] == (int)Difficulty.Dan)
+				return;
+			if (TJAPlayer3.stage選曲.r現在選択中の曲 != null && TJAPlayer3.stage選曲.r現在選択中の曲.r親ノード != null)
+				TJAPlayer3.stage選曲.act曲リスト.tBOXを出る();
 		}
 
 		public void t後処理()
