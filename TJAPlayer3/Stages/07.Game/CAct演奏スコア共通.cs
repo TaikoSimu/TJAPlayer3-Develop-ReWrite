@@ -229,6 +229,7 @@ namespace TJAPlayer3
 			}
             this.ctTimer = new CCounter( 0, 400, 1, TJAPlayer3.Timer );
 
+            bool b空きあり = false;
             for( int sc = 0; sc < 1; sc++ )
             {
                 for( int i = 0; i < 256; i++ )
@@ -243,16 +244,23 @@ namespace TJAPlayer3
                         this.stScore[ i ].bAddEnd = false;
                         this.stScore[ i ].nPlayer = player;
                         this.n現在表示中のAddScore++;
+                        b空きあり = true;
                         break;
                     }
                 }
             }
+
+            // 加点の演出の枠(256)が埋まっていた時も、表示のスコアには足しておく(2026-11-30)。
+            // 足さないと、本当のスコア(結果画面)と演奏中の表示がずれる。
+            if( !b空きあり )
+                this.n現在表示中のスコア[ player ].Taiko += delta;
 
 			this.Set( part, this.Get( part, player ) + delta * rev, player );
 		}
 
         public void BonusAdd( int player )
         {
+            bool b空きあり = false;
             for( int sc = 0; sc < 1; sc++ )
             {
                 for( int i = 0; i < 256; i++ )
@@ -264,13 +272,19 @@ namespace TJAPlayer3
                         this.stScore[ i ].nAddScore = 10000;
                         this.stScore[ i ].ctTimer = new CCounter( 0, 100, 4, TJAPlayer3.Timer );
                         this.stScore[ i ].bBonusScore = true;
-                        this.stScore[ i ].bAddEnd = true;
+                        // 以前は true で、100 コンボごとのボーナスが表示のスコアに足されず、
+                        // 結果画面のスコアとずれていた(元リポジトリの issue #51、2026-11-30)
+                        this.stScore[ i ].bAddEnd = false;
                         this.stScore[ i ].nPlayer = player;
                         this.n現在表示中のAddScore++;
+                        b空きあり = true;
                         break;
                     }
                 }
             }
+
+            if( !b空きあり )
+                this.n現在表示中のスコア[ player ].Taiko += 10000;
 
             this.Set( E楽器パート.TAIKO, this.Get( E楽器パート.TAIKO, player ) + 10000, player );
         }
