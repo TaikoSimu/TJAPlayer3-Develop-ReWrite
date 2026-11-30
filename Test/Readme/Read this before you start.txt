@@ -1,98 +1,137 @@
-#Title screen
-At the first screen, press and hold the P key->Load Bananapass.
+============================================================
+ TJAPlayer3-Develop-ReWrite - Please read before you start
+============================================================
 
-After loading is complete, use the left and right edge keys to select 1P, 2P, or Don't use.
+Thank you for downloading TJAPlayer3-Develop-ReWrite.
+This file explains the basic controls and answers some frequently asked questions.
+We would appreciate it if you could read it through before playing for the first time.
 
-After joining, use the edge keys to move the mode selection bar.
-
-Press the face key to confirm the mode selection (Performance mode -> Music selection screen Dan Dojo -> Dan selection screen)
-
-#Song selection screen
-Use the edge key to select a song.
-
-Press the face key.
-If it is a Box : Enter the Box
-If Score (song) : Difficulty selection screen
-
-SHIFT + F1 : Go into Config
-F2 : QuickConfig (You can switch the number of players and the mode here. Use arrow keys and Enter or edge and face keys)
-F3 : 1P autoplay switching
-F4 : Toggle 2P autoplay
-F7 : Toggle special training mode
-
-#Difficulty selection screen
-Edge key : Move bar
-Face key : Back : Return to song selection screen
-         Option : Open the option menu (use edge key and face key)
-	 Other : Play at the selected difficulty level (The darkened area has no difficulty level.)
-         
-#Stage selection screen
-Edge key : Select a level.
-Edge key : Select the level of the challenge.
-
-#Song loading screen
-Esc : Return to song selection or dan selection screen.
-
-#Play screen
-Face and edge keys : Click to select.
-Left and right arrows : Move the judgment frame.
-Up and down arrows : Change scroll speed
-F1 : Display of simple configuration (Stop, Redo, Continue) Redo cannot be selected for Dan.
+* "Don" means the key for the drum face, and "Ka" means the key for the drum rim.
+  You can change the key assignments in Config.
 
 
-# You can't select "redo" when you are at a rank.
+------------------------------------------------------------
+- Controls
+------------------------------------------------------------
 
-|        key        |           action            |
-| :---------------: | :-------------------------: | 
-|       Space       |   Playback of music sheet   |
-| 1P edge/PgUp/PgDn |       Move the score        |
-|      2P edge      |    Change playback speed    | 
-|         A         | Use Space to play the score |
+[Title screen]
+- Hold down the P key to load your Bandai Namco Passport (Banapassport).
+- After loading, use the left and right Ka keys to choose "1P", "2P", or "Not used".
+- After joining, choose a mode with the Ka keys and confirm with a Don key.
+    Play mode -> Song selection screen
+    Dan-i Dojo -> Dan selection screen
 
-If you want to move to a jump point, you can do so using Config.  
-　To move to a jump point, hit the ``1P edge`` five times in a row within the time specified in Config.ini.
+[Song selection screen]
+- Ka key  : Choose a song
+- Don key : Confirm
+    Folder (Box) -> Opens the folder
+    Song         -> Goes to the difficulty selection screen
+- SHIFT + F1 : Open Config (settings)
+- F2         : Open Quick Config
+               (Change the number of players and Shin-uchi mode here.
+                Use the arrow keys and Enter, or the Ka and Don keys.)
+- F3         : Turn 1P auto play on or off
+- F4         : Turn 2P auto play on or off
+- F7         : Turn training mode on or off
 
-#Results screen
-Esc, face key, or Enter: Return to the music selection screen or rank selection screen.
+[Difficulty selection screen]
+- Ka key  : Move the cursor
+- Don key : Confirm
+    "Back"    -> Returns to the song selection screen
+    "Option"  -> Opens the options (use the Ka and Don keys)
+    Difficulty -> Plays the selected difficulty
+                  (Darkened difficulties have no chart for that song.)
 
-#NamePlate
-Open the NamePlate.json file (generated when you start the program) with Notepad or any other text editor and edit it.
-For detailed instructions, see the Youtube video below.
-https://youtu.be/1wsSfYVk1Os
+[Dan selection screen]
+- Ka key  : Choose a dan (rank)
+- Don key : Show the challenge confirmation (choose with the Ka keys, confirm with a Don key)
 
-#Add a genre
-In System/0.JpnNijiiro/OtherConfig.ini
-You can add a genre by adding SongSelect_GenreName in
-Make sure that the number and the location of the genre are aligned. Basically, if you put them in order, you should be able to do this normally.
+[Song loading screen]
+- Esc : Return to the song selection screen (or the dan selection screen in Dan-i Dojo)
 
-#Loading the song list
-If a song does not load, wait until the song list loading display in the upper left corner finishes. If it still doesn't load, change the [Path to folder containing music sheet files] setting in Config.ini to something like the following
-This will put the file in Songs. This will basically load the songs in Songs.
+[Play screen]
+- Don / Ka keys          : Hit Don / Ka
+- Left / Right arrow keys : Move the judgment frame
+- Up / Down arrow keys    : Change the scroll speed
+- F1                      : Open the pause menu (Continue / Retry / Quit)
+                            * "Retry" is not available in Dan-i Dojo.
 
-TJAPath=. \
+[Training mode]
+    Key                   Action
+    Space                 Play / stop the chart
+    1P Ka / PgUp / PgDn   Move through the chart
+    2P Ka                 Change the playback speed
+    A                     Add a jump point
 
-(I think you can copy and paste this.)
+- While playing, the controls are the same as normal play, except that Space stops playback.
+- To move to a jump point, hit the 1P Ka key 5 times in a row within the time set by
+  "TokkunMashInterval" in Config.ini (750 milliseconds by default).
 
-#I can't get it to start.
+[Result screen]
+- Esc, a Don key, or Enter : Return to the song selection screen (or the dan selection screen in Dan-i Dojo)
+
+
+------------------------------------------------------------
+- Settings and customization
+------------------------------------------------------------
+
+[Changing your name plate]
+Open "NamePlate.json" (created the first time you start the game) in Notepad or another text editor and edit it.
+Each item is written as [1P value, 2P value]. Save the file and restart the game to apply the changes.
+
+    name      : Player name
+    title     : Title (leave it empty "" to hide the title)
+    dan       : Dan (rank) text (leave it empty "" to hide the dan)
+    danGold   : Show the dan text in gold (true = gold, false = normal)
+    danType   : Color of the dan frame (0 = silver, 1 = gold, 2 = rainbow)
+    titleType : Color of the title frame (0 = wood, 1 = gold, 2 = purple)
+
+  Example: changing the 1P name to "Taiko"
+    "name": [
+      "Taiko",
+      "かっちゃん"
+    ],
+
+* Please be careful not to delete the quotation marks (") around the text or the commas (,) at the end of lines.
+  If the file can no longer be loaded, delete NamePlate.json and restart the game. A new file with the default settings will be created.
+
+[Adding a genre]
+Add the genre name to "SongSelect_GenreName" in "System\0.JpnNijiiro\OtherConfig.ini".
+Please make sure the numbers and the order of the genres match. In most cases, listing them in order works correctly.
+
+[Changing the language]
+We plan to add a language setting in the future. For now, the language can be changed by switching skins.
+Put a skin for your language in the "System" folder, then select it with "Skin (全体)" in Config (the settings screen).
+(You can also set it with "SkinPath" in Config.ini. Example: SkinPath=.\SkinFolderName\)
+
+
+------------------------------------------------------------
+- Frequently asked questions
+------------------------------------------------------------
+
+[Songs are not shown]
+Right after startup, the song list loading progress is shown in the upper left of the screen. Please wait until it disappears.
+If songs are still not shown, change "TJAPath" (the folder that contains your charts) in Config.ini as follows.
+This makes the game load the songs in the "Songs" folder.
+
+    TJAPath=.\
+
+[The game does not start]
+The DirectX runtime (DirectX End-User Runtimes) may not be installed.
+Please download and install it from the following page:
 https://web.archive.org/web/20210112074744/https://www.microsoft.com/en-us/download/details.aspx?id=6812
 
-Please download and install from the link above.
+[There is no sound]
+Changing "SoundDeviceType" (the sound output method) in Config.ini may help.
+    0 = DirectSound
+    1 = ASIO
+    2 = WASAPI (recommended)
+In most cases, setting it to 0 or 2 fixes the problem.
 
-#Sound won't play.
-If you set the value of SoundDeviceType to 0 or 2, it basically works. (Maybe)
+[Text is out of place or looks wrong]
+Song titles and other text are drawn with the font set in Config.ini.
+If that font is not installed on your PC, another font is used instead, and the text may be shifted or sized differently.
+Change the following two settings in Config.ini to a font installed on your PC (the default is MS UI Gothic).
 
-#The font is misaligned!
-Look at the video below!
-https://youtu.be/1wsSfYVk1Os
-
-#Where can I report a bug?
-Please file a bug report from Issue on Github. We don't accept questions there, so please don't ask. It's annoying.
-
-#Changing the language
-We will create a setting to change the language later, but for now, we are working on changing the skin.
-Please check the video below for details.
-https://youtu.be/1wsSfYVk1Os
-
-GITHUB : https://github.com/touhourenren/TJAPlayer3-Develop-ReWrite
-
-Translated with www.DeepL.com/Translator (free version)
+    FontName=MS UI Gothic      (song titles and other text)
+    BoxFontName=MS UI Gothic   (folder descriptions)
