@@ -41,6 +41,11 @@ namespace TJAPlayer3
                     this.pfdan = new CPrivateFastFont(new FontFamily("MS UI Gothic"), 12);
                 }
 
+                // 文字を画像の上下中央に置き、下の n名前Y などの座標がそのまま文字の中心になるようにする(2026-11-30)
+                this.pfName.b縦中央揃え = true;
+                this.pfTitle.b縦中央揃え = true;
+                this.pfdan.b縦中央揃え = true;
+
                 using (var tex = pfName.DrawPrivateFont(TJAPlayer3.NamePlateConfig.data.Name[player], Color.White, Color.Black, 25))
                     txName[player] = TJAPlayer3.tテクスチャの生成(tex);
 
@@ -100,7 +105,7 @@ namespace TJAPlayer3
 
                 if (TJAPlayer3.NamePlateConfig.data.Dan[player] != "" && TJAPlayer3.NamePlateConfig.data.Dan[player] != null)
                 {
-                    this.txdan[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 69, y + 45);
+                    this.txdan[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 69, y + n下段Y);
                     if (TJAPlayer3.NamePlateConfig.data.DanGold[player])
                     {
                         TJAPlayer3.Tx.NamePlateBase.b乗算合成 = true;
@@ -117,14 +122,16 @@ namespace TJAPlayer3
                         txTitle[player].vc拡大縮小倍率.Y = 160.0f / txTitle[player].szテクスチャサイズ.Width;
                     }
 
-                    txTitle[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 115, y + 19);
+                    txTitle[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 115, y + n称号Y);
                     if (TJAPlayer3.NamePlateConfig.data.Dan[player] == "" || TJAPlayer3.NamePlateConfig.data.Dan[player] == null)
-                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 100, y + 45);
+                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 100, y + n下段Y);
                     else
-                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 149, y + 45);
+                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 149, y + n下段Y);
                 }
+                else if (TJAPlayer3.NamePlateConfig.data.Dan[player] != "" && TJAPlayer3.NamePlateConfig.data.Dan[player] != null)
+                    this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 149, y + n下段Y);
                 else
-                    this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 121, y + 36);
+                    this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 121, y + n中央Y);
             }
             else
             {
@@ -163,7 +170,7 @@ namespace TJAPlayer3
 
                 if (TJAPlayer3.NamePlateConfig.data.Dan[player] != "" && TJAPlayer3.NamePlateConfig.data.Dan[player] != null)
                 {
-                    this.txdan[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 69, y + 44);
+                    this.txdan[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 69, y + n下段Y);
                     if (TJAPlayer3.NamePlateConfig.data.DanGold[player])
                     {
                         TJAPlayer3.Tx.NamePlateBase.b乗算合成 = true;
@@ -180,16 +187,24 @@ namespace TJAPlayer3
                         txTitle[player].vc拡大縮小倍率.Y = 160.0f / txTitle[player].szテクスチャサイズ.Width;
                     }
 
-                    txTitle[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 124, y + 20);
+                    txTitle[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 124, y + n称号Y);
                     if (TJAPlayer3.NamePlateConfig.data.Dan[player] == "" || TJAPlayer3.NamePlateConfig.data.Dan[player] == null)
-                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 121, y + 44);
+                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 121, y + n下段Y);
                     else
-                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 144, y + 44);
+                        this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 144, y + n下段Y);
                 }
+                else if (TJAPlayer3.NamePlateConfig.data.Dan[player] != "" && TJAPlayer3.NamePlateConfig.data.Dan[player] != null)
+                    this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 144, y + n下段Y);
                 else
-                    this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 121, y + 36);
+                    this.txName[player].t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, x + 121, y + n中央Y);
             }
         }
+
+        // ネームプレート(NamePlate.png の 1 段 220×54)の中での文字の中心の高さ。
+        // 称号の帯は上から 6～27、段位・名前の段は 26～48、プレートの白い所は 6～47。
+        private const int n称号Y = 17;
+        private const int n下段Y = 37;
+        private const int n中央Y = 27;
 
         private void tNamePlateDraw(int player, int x, int y)
         {

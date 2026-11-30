@@ -603,6 +603,11 @@ namespace TJAPlayer3
                 this.pfSubtitle = new CPrivateFastFont(new FontFamily("MS UI Gothic"), 13);
 			}
 
+			// 文字を画像の上下中央に置き、描画座標がそのまま文字の中心になるようにする(2026-11-30)
+			this.pfBoxName.b縦中央揃え = true;
+			this.pfMusicName.b縦中央揃え = true;
+			this.pfSubtitle.b縦中央揃え = true;
+
 			if(!string.IsNullOrEmpty(TJAPlayer3.ConfigIni.BoxFontName))
 				this.pfBoxText = new CPrivateFastFont(new FontFamily(TJAPlayer3.ConfigIni.BoxFontName), 14);
 			else
@@ -1236,9 +1241,9 @@ namespace TJAPlayer3
 					ResolveTitleTexture(this.stバー情報[nパネル番号].ttkタイトル).Opacity = 255;
 
 				if (n現在のスクロールカウンタ != 0)
-					ResolveTitleTexture(this.stバー情報[nパネル番号].ttkタイトル).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, xAnime + 316 - Box + TJAPlayer3.Skin.SongSelect_Title_X, y + 59 - (Box * 3) + TJAPlayer3.Skin.SongSelect_Title_Y);
+					ResolveTitleTexture(this.stバー情報[nパネル番号].ttkタイトル).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, xAnime + 316 - Box + TJAPlayer3.Skin.SongSelect_Title_X, y + n曲名Y - (Box * 3) + TJAPlayer3.Skin.SongSelect_Title_Y);
 				else if (n見た目の行番号 != 4)
-					ResolveTitleTexture(this.stバー情報[nパネル番号].ttkタイトル).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, xAnime + 316 - Box + TJAPlayer3.Skin.SongSelect_Title_X, y + 62 - (Box * 3) + TJAPlayer3.Skin.SongSelect_Title_Y);
+					ResolveTitleTexture(this.stバー情報[nパネル番号].ttkタイトル).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, xAnime + 316 - Box + TJAPlayer3.Skin.SongSelect_Title_X, y + n曲名Y - (Box * 3) + TJAPlayer3.Skin.SongSelect_Title_Y);
 				#endregion
 
 				//-----------------					
@@ -1597,8 +1602,19 @@ namespace TJAPlayer3
 						break;
 				}
 
+				// 「譜面分岐あり」は、開いた選択中のバーの中、サブタイトルと難易度の間に出す。
+				// 以前は 1 つ上のバーの縁(画面の上から 144)に重なっていた(2026-11-30)。
+				// バーが閉じている時は曲名と重なるので、サブタイトルと同じくバーが開くにつれて出す。
 				if (TJAPlayer3.Tx.SongSelect_Branch_Text != null && TJAPlayer3.stage選曲.r現在選択中のスコア.譜面情報.b譜面分岐[TJAPlayer3.stage選曲.n現在選択中の曲の難易度])
-					TJAPlayer3.Tx.SongSelect_Branch_Text.t2D描画(TJAPlayer3.app.Device, 483, TJAPlayer3.Skin.SongSelect_Overall_Y + 21);
+				{
+					if (!TJAPlayer3.stage選曲.act難易度選択画面.bIsDifficltSelect)
+						TJAPlayer3.Tx.SongSelect_Branch_Text.Opacity = Math.Min(255, (int)(BarAnimeCount * 4.25f));
+					else if (ctDifficultyIn.n現在の値 >= 1000)
+						TJAPlayer3.Tx.SongSelect_Branch_Text.Opacity = Math.Max(0, (int)255.0f - (ctDifficultyIn.n現在の値 - 1000));
+
+					// 画像は 170×42 で、文字は左上の 153×32 に入っている
+					TJAPlayer3.Tx.SongSelect_Branch_Text.t2D描画(TJAPlayer3.app.Device, 640 - 77, 347);
+				}
 
 			}
 
@@ -1683,17 +1699,17 @@ namespace TJAPlayer3
 									tx選択している曲のサブタイトル.Opacity = (int)255.0f - (ctDifficultyIn.n現在の値 - 1000);
 						} 
 
-						tx選択している曲のサブタイトル.t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, 640 + TJAPlayer3.Skin.SongSelect_Title_X, y + 90 - (this.stバー情報[nパネル番号].eバー種別 == Eバー種別.Box ? BarAnimeCount : BarAnimeCount / 1.1f) + TJAPlayer3.Skin.SongSelect_Title_Y);
+						tx選択している曲のサブタイトル.t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, 640 + TJAPlayer3.Skin.SongSelect_Title_X, y + nサブタイトルY - (this.stバー情報[nパネル番号].eバー種別 == Eバー種別.Box ? BarAnimeCount : BarAnimeCount / 1.1f) + TJAPlayer3.Skin.SongSelect_Title_Y);
 						if (this.ttk選択している曲の曲名 != null)
 						{
-							ResolveTitleTexture(this.ttk選択している曲の曲名).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, 640 + TJAPlayer3.Skin.SongSelect_Title_X, y + 61 - (r現在選択中の曲.eノード種別 != C曲リストノード.Eノード種別.BACKBOX ? (this.stバー情報[nパネル番号].eバー種別 == Eバー種別.Box ? BarAnimeCount : BarAnimeCount / 1.1f) : 0) + TJAPlayer3.Skin.SongSelect_Title_Y);
+							ResolveTitleTexture(this.ttk選択している曲の曲名).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, 640 + TJAPlayer3.Skin.SongSelect_Title_X, y + n曲名Y - (r現在選択中の曲.eノード種別 != C曲リストノード.Eノード種別.BACKBOX ? (this.stバー情報[nパネル番号].eバー種別 == Eバー種別.Box ? BarAnimeCount : BarAnimeCount / 1.1f) : 0) + TJAPlayer3.Skin.SongSelect_Title_Y);
 						}
 					}
 					else
 					{
 						if (this.ttk選択している曲の曲名 != null)
 						{
-							ResolveTitleTexture(this.ttk選択している曲の曲名).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, 640 + TJAPlayer3.Skin.SongSelect_Title_X, y + 61 - (r現在選択中の曲.eノード種別 != C曲リストノード.Eノード種別.BACKBOX ? (this.stバー情報[nパネル番号].eバー種別 == Eバー種別.Box ? BarAnimeCount : BarAnimeCount / 1.1f) : 0) + TJAPlayer3.Skin.SongSelect_Title_Y);
+							ResolveTitleTexture(this.ttk選択している曲の曲名).t2D拡大率考慮中央基準描画(TJAPlayer3.app.Device, 640 + TJAPlayer3.Skin.SongSelect_Title_X, y + n曲名Y - (r現在選択中の曲.eノード種別 != C曲リストノード.Eノード種別.BACKBOX ? (this.stバー情報[nパネル番号].eバー種別 == Eバー種別.Box ? BarAnimeCount : BarAnimeCount / 1.1f) : 0) + TJAPlayer3.Skin.SongSelect_Title_Y);
 						}
 					}
 					//-----------------
@@ -1808,6 +1824,12 @@ namespace TJAPlayer3
 		private int n現在のスクロールカウンタ;
 		private int n現在の選択行;
 		private int n目標のスクロールカウンタ;
+        // バー(Bar_Genre の高さ 92px)の上端から見た、曲名・サブタイトルの中心の高さ。
+        // 曲名はバーの真ん中(46)。以前は 59～62 で、文字が下の縁にかかっていた(2026-11-30)。
+        // サブタイトルは曲名との間を以前と同じ 29 に保つ(バーが開いている時だけ見える)。
+        private const int n曲名Y = 46;
+        private const int nサブタイトルY = n曲名Y + 29;
+
         private readonly Point[] ptバーの座標 = new Point[] {
 		new Point(214, -127),new Point(239, -36), new Point(263, 55), new Point(291, 145),
 		new Point(324, 314),

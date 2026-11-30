@@ -338,6 +338,7 @@ namespace TJAPlayer3
 
                 System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath();
                 gp.AddString(drawstr, this._fontfamily, (int)this._font.Style, sizeInPixels, r, sf);
+                if (this.b縦中央揃え) t文字を縦中央へ移す(gp, sizeInPixels, r, sf, bmp.Height);
 
                 // 縁取りを描画する
                 Pen p = new Pen(edgeColor, nEdgePt);
@@ -376,6 +377,35 @@ namespace TJAPlayer3
             #endregion
 
             return bmp;
+        }
+
+        /// <summary>
+        /// true の時、縁取り付きの横書きで、文字を画像の上下中央に置く。
+        /// (false の時は今まで通り画像の下寄せ。文字が画像の中央より 4～7px 下に来るので、
+        ///  中央基準で描くと下にずれて見える)
+        /// キャッシュとの食い違いを避けるため、最初に描画する前に設定すること。
+        /// </summary>
+        public bool b縦中央揃え = false;
+
+        /// <summary>
+        /// 文字列ごとの字形の高さで合わせると曲名ごとに上下がばらつくので、
+        /// 全角の「漢」の高さを基準にして、どの文字列でも同じだけ動かす。
+        /// </summary>
+        private void t文字を縦中央へ移す(GraphicsPath gp, float sizeInPixels, Rectangle r, StringFormat sf, int nBitmapHeight)
+        {
+            using (var gp基準 = new GraphicsPath())
+            {
+                gp基準.AddString("漢", this._fontfamily, (int)this._font.Style, sizeInPixels, r, sf);
+                RectangleF rc基準 = gp基準.GetBounds();
+                if (rc基準.Height <= 0) return;
+
+                float dy = nBitmapHeight / 2.0f - (rc基準.Top + rc基準.Bottom) / 2.0f;
+                using (var m = new System.Drawing.Drawing2D.Matrix())
+                {
+                    m.Translate(0, dy);
+                    gp.Transform(m);
+                }
+            }
         }
 
 
@@ -446,6 +476,7 @@ namespace TJAPlayer3
 
                 System.Drawing.Drawing2D.GraphicsPath gp = new System.Drawing.Drawing2D.GraphicsPath();
                 gp.AddString(drawstr, this._fontfamily, (int)this._font.Style, sizeInPixels, r, sf);
+                if (this.b縦中央揃え) t文字を縦中央へ移す(gp, sizeInPixels, r, sf, bmp.Height);
 
                 // 縁取りを描画する
                 Pen p = new Pen(edgeColor, nEdgePt);
