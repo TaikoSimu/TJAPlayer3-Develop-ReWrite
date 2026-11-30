@@ -792,9 +792,13 @@ namespace TJAPlayer3
             #endregion
         }
 
+        [Serializable]  // 曲リストキャッシュ(songlist.db)に保存するため
         public class DanSongs
         {
+            // テクスチャ・音声はプレイ時に読み込んだ譜面側でのみ使うため、キャッシュには保存しない
+            [NonSerialized]
             public CTexture TitleTex;
+            [NonSerialized]
             public CTexture SubTitleTex;
             public string Title;
             public string SubTitle;
@@ -807,6 +811,7 @@ namespace TJAPlayer3
             public static int Number = 0;
             public bool bTitleShow;
             public Dan_C[] Dan_C = new Dan_C[4];
+            [NonSerialized]
             public CWAV Wave;
 
             public DanSongs()
