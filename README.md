@@ -2,7 +2,10 @@
 DTXManiaをいじってtja再生プログラムにしちゃった[TJAPlayer2fPC](https://github.com/kairera0467/TJAP2fPC)をForkして本家風に改造した
 [TJAPlayer3](https://github.com/AioiLight/TJAPlayer3)を超本家風に改造したアレを書き直したもの。
 
-このプログラムを使用した不具合・問題については責任を負いかねます。
+## ご利用にあたって
+- これは個人用に改造した版です。
+- **使用は自己責任でお願いします。** このプログラムを使ったことで起きた不具合・損害について、作者は責任を負いません。
+- 不具合の報告や要望には対応できません。
 
 ## How 2 Build
 - VisualStudio 2017 & C# 7.3
