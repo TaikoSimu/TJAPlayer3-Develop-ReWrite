@@ -388,6 +388,17 @@ namespace SampleFramework
 		}
 		void Window_ScreenChanged( object sender, EventArgs e )
 		{
+			// 2026-11-30: ウィンドウを別のモニターへ動かしても、デバイスは作り直さない。
+			// 作り直すと、古いデバイスで作ったテクスチャ（スキンの画像など）が使えなくなり、
+			// 次の描画でクラッシュしていた。ウィンドウモードでは、作り直さなくても
+			// 別のモニターにそのまま表示できる（Windows が合成して表示する）。
+			if( EnsureDevice() && CurrentSettings.Windowed )
+				Trace.TraceInformation( "ウィンドウが別のモニターへ移動しました。(デバイスはそのまま使います)" );
+			return;
+		}
+
+		void Window_ScreenChanged_RecreateDevice()	// 以前の処理（参考のため残す。呼ばれない）
+		{
 			if( !EnsureDevice() || !CurrentSettings.Windowed || ignoreSizeChanges )
 				return;
 
