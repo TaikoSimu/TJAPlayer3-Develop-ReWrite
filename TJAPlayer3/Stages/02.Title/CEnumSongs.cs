@@ -519,9 +519,15 @@ namespace TJAPlayer3
 			Stream output = null;
 			try
 			{
+				byte[] payload;
+				using ( var ms = new MemoryStream() )
+				{
+					BinaryFormatter formatter = new BinaryFormatter();
+					formatter.Serialize( ms, cs );
+					payload = ms.ToArray();
+				}
 				output = File.Create( strPathSongList );
-				BinaryFormatter formatter = new BinaryFormatter();
-				formatter.Serialize( output, cs );
+				SongListSignature.WriteSigned( output, payload );
 			}
 			catch ( Exception e )
 			{
@@ -531,7 +537,7 @@ namespace TJAPlayer3
 			}
 			finally
 			{
-				output.Close();
+				output?.Close();
 				if ( !bSucceededSerialize )
 				{
 					try
@@ -565,7 +571,15 @@ namespace TJAPlayer3
 
 				//	byte[] buf = File.ReadAllBytes( SongListDBファイル名 );			// 一旦メモリにまとめ読みしてからdeserializeした方が高速かと思ったら全く変わらなかったので削除
 				//	using ( MemoryStream input = new MemoryStream(buf, false) )
-				using ( Stream input = File.OpenRead( strPathSongList ) )
+				// BinaryFormatter は細工されたデータで任意コード実行が可能なため、
+				// このPCで作成した（署名が一致する）ファイル以外は読み込まずに曲リストを作り直す。
+				byte[] payload = SongListSignature.ReadVerified( strPathSongList );
+				if ( payload == null )
+				{
+					Trace.TraceWarning( "songlist.db の署名が一致しないため読み込みません（曲リストを再作成します）。" );
+					return null;
+				}
+				using ( Stream input = new MemoryStream( payload, false ) )
 				{
 					try
 					{
@@ -589,6 +603,85 @@ namespace TJAPlayer3
 				Trace.TraceError( "例外が発生しましたが処理を継続します。 (5a907ed2-f849-4bc4-acd0-d2a6aa3c9c87)" );
 			}
 			return null;
+		}
+	}
+
+	/// <summary>
+	/// songlist.db に HMAC-SHA256 の署名を付けて書き込み・検証する。
+	/// 署名鍵はユーザーごとの %LOCALAPPDATA%\TJAPlayer3\songlist.key に保存するため、
+	/// 他のPCで作られた（配布パッケージに含まれていた等の）songlist.db は検証に失敗し、読み込まれない。
+	/// </summary>
+	internal static class SongListSignature
+	{
+		private static readonly byte[] Magic = Encoding.ASCII.GetBytes( "TJA3SL1\0" );
+		private const int MacLength = 32;
+
+		private static string KeyPath
+		{
+			get
+			{
+				return Path.Combine(
+					Environment.GetFolderPath( Environment.SpecialFolder.LocalApplicationData ),
+					"TJAPlayer3", "songlist.key" );
+			}
+		}
+
+		private static byte[] GetOrCreateKey()
+		{
+			string path = KeyPath;
+			if ( File.Exists( path ) )
+			{
+				byte[] existing = File.ReadAllBytes( path );
+				if ( existing.Length == 32 )
+					return existing;
+			}
+			byte[] key = new byte[ 32 ];
+			using ( var rng = new System.Security.Cryptography.RNGCryptoServiceProvider() )
+				rng.GetBytes( key );
+			Directory.CreateDirectory( Path.GetDirectoryName( path ) );
+			File.WriteAllBytes( path, key );
+			return key;
+		}
+
+		private static byte[] ComputeMac( byte[] key, byte[] payload )
+		{
+			using ( var hmac = new System.Security.Cryptography.HMACSHA256( key ) )
+				return hmac.ComputeHash( payload );
+		}
+
+		public static void WriteSigned( Stream output, byte[] payload )
+		{
+			byte[] mac = ComputeMac( GetOrCreateKey(), payload );
+			output.Write( Magic, 0, Magic.Length );
+			output.Write( mac, 0, mac.Length );
+			output.Write( payload, 0, payload.Length );
+		}
+
+		/// <summary>署名が正しければ中身を返す。不一致・旧形式・鍵なしの場合は null。</summary>
+		public static byte[] ReadVerified( string path )
+		{
+			if ( !File.Exists( KeyPath ) )
+				return null;   // 鍵がない＝このPCで作られたファイルではない
+			byte[] key = File.ReadAllBytes( KeyPath );
+			if ( key.Length != 32 )
+				return null;
+
+			byte[] data = File.ReadAllBytes( path );
+			int header = Magic.Length + MacLength;
+			if ( data.Length < header )
+				return null;
+			for ( int i = 0; i < Magic.Length; i++ )
+				if ( data[ i ] != Magic[ i ] )
+					return null;
+
+			byte[] payload = new byte[ data.Length - header ];
+			Buffer.BlockCopy( data, header, payload, 0, payload.Length );
+			byte[] expected = ComputeMac( key, payload );
+
+			int diff = 0;   // 定数時間で比較
+			for ( int i = 0; i < MacLength; i++ )
+				diff |= expected[ i ] ^ data[ Magic.Length + i ];
+			return diff == 0 ? payload : null;
 		}
 	}
 }

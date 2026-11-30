@@ -2843,6 +2843,13 @@ for (int i = 0; i < 3; i++) {
 		{
 			this.listプラグイン = new List<STPlugin>();
 
+			// プラグインは任意のプログラムとして実行されるため、Config.ini で有効にした場合のみ読み込む
+			if( !ConfigIni.bプラグインを読み込む )
+			{
+				Trace.TraceInformation( "プラグインの読み込みは無効です。(Config.ini: EnablePlugins=0)" );
+				return;
+			}
+
 			string strIPluginActivityの名前 = typeof( IPluginActivity ).FullName;
 			string strプラグインフォルダパス = strEXEのあるフォルダ + "Plugins\\";
 

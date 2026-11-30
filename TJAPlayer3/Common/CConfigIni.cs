@@ -626,6 +626,7 @@ namespace TJAPlayer3
 		public E判定表示優先度 e判定表示優先度;
 		public STDGBVALUE<E判定位置> e判定位置;			// #33891 2014.6.26 yyagi
 		public bool bScoreIniを出力する;
+		public bool bプラグインを読み込む;		// Plugins フォルダの DLL を読み込んで実行するか（初期値 OFF）
 		public bool bSTAGEFAILED有効;
 		public STDGBVALUE<bool> bSudden;
 		public bool bTight;
@@ -1277,6 +1278,7 @@ namespace TJAPlayer3
 			this.bWave再生位置自動調整機能有効 = false;
 			this.bBGM音を発声する = true;
 			this.bScoreIniを出力する = true;
+			this.bプラグインを読み込む = false;
 			this.bランダムセレクトで子BOXを検索対象とする = true;
 			this.n表示可能な最小コンボ数 = new STDGBVALUE<int>();
 			this.n表示可能な最小コンボ数.Drums = 10;
@@ -1677,6 +1679,10 @@ namespace TJAPlayer3
 			#endregion
 			sw.WriteLine( "; 演奏記録（～.score.ini）の出力 (0:OFF, 1:ON)" );
 			sw.WriteLine( "SaveScoreIni={0}", this.bScoreIniを出力する ? 1 : 0 );
+			sw.WriteLine();
+			sw.WriteLine( "; Plugins フォルダのプラグイン(DLL)を読み込む (0:OFF, 1:ON)" );
+			sw.WriteLine( "; ※プラグインはプログラムとして実行されます。信頼できるものだけを入れてください。" );
+			sw.WriteLine( "EnablePlugins={0}", this.bプラグインを読み込む ? 1 : 0 );
 			sw.WriteLine();
             sw.WriteLine("; 最小表示コンボ数");
             sw.WriteLine("MinComboDrums={0}", this.n表示可能な最小コンボ数.Drums);
@@ -2332,6 +2338,10 @@ namespace TJAPlayer3
 											else if( str3.Equals( "SaveScoreIni" ) )
 											{
 												this.bScoreIniを出力する = C変換.bONorOFF( str4[ 0 ] );
+											}
+											else if( str3.Equals( "EnablePlugins" ) )
+											{
+												this.bプラグインを読み込む = C変換.bONorOFF( str4[ 0 ] );
 											}
 											else if( str3.Equals( "RandomFromSubBox" ) )
 											{
